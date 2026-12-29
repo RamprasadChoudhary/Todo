@@ -111,7 +111,7 @@ function SettingsPage({ themePref, onThemeChange, onImport }) {
                 </Card>
                 <Card title="Backup">
                     <p className="mb-4 text-sm text-muted">
-                        Save all your tasks to a JSON file, or load them back from one. Importing replaces every task in this browser.
+                        Save all your tasks to a JSON file, or load them back from one. Importing replaces every task in this browser. Notes from the Notes page are not included.
                     </p>
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
                         <Button onClick={exportTasks}>Export tasks</Button>

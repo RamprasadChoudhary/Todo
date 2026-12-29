@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-export const ROUTES = ['today', 'tasks', 'progress', 'history', 'settings']
+export const ROUTES = ['today', 'tasks', 'notes', 'progress', 'history', 'settings']
 export const routePath = (route) => `#/${route}`
 
 export function routeFromHash(hash) {

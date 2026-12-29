@@ -4,11 +4,13 @@ import UndoToast from './components/UndoToast'
 import AppShell from './components/AppShell'
 import TodayPage from './pages/TodayPage'
 import TasksPage from './pages/TasksPage'
+import NotesPage from './pages/NotesPage'
 import ProgressPage from './pages/ProgressPage'
 import HistoryPage from './pages/HistoryPage'
 import SettingsPage from './pages/SettingsPage'
 import useHashRoute from './hooks/useHashRoute'
 import useTheme from './hooks/useTheme'
+import { NOTES_KEY, loadNotes, makeNote } from './utils/notes'
 import { loadTodos, makeNextOccurrence, newId } from './utils/task'
 import { VIEW_KEY, allTags, filterTodos, hasActiveFilters, loadView, sortTodos } from './utils/view'
 
@@ -33,6 +35,7 @@ function App() {
   // malformed storage loads an empty list instead of crashing.
   const [todos,setTodos] = useState(loadTodos)
   const [history, setHistory] = useState(loadHistory)
+  const [notes, setNotes] = useState(loadNotes)
   const { route, navigate } = useHashRoute()
   const { pref: themePref, theme, setPref: setThemePref, toggle: toggleTheme } = useTheme()
   const [lastDeleted, setLastDeleted] = useState(null)
@@ -62,6 +65,19 @@ function App() {
   const logEvent = (action, todo) => logEvents(action, [todo])[0]
 
   const clearHistory = () => setHistory([])
+
+  // Notes are separate from tasks: no history entry and no Undo.
+  const addNote = (text) => {
+    if (!text.trim()) return
+    // Built outside the updater, for the same StrictMode reason as logEvents.
+    const note = makeNote(text)
+    setNotes((prev) => [note, ...prev])
+  }
+
+  const deleteNote = (id) => {
+    if (!window.confirm('Delete this note? This cannot be undone.')) return
+    setNotes((prev) => prev.filter((note) => note.id !== id))
+  }
 
   const addTodo = (todo) =>{
     setTodos((prev) => [{id:Date.now(), subtasks: [], ...todo}, ...prev])
@@ -215,6 +231,9 @@ function App() {
   useEffect(() => {
     localStorage.setItem(HISTORY_KEY, JSON.stringify(history))
   }, [history])
+  useEffect(() => {
+    localStorage.setItem(NOTES_KEY, JSON.stringify(notes))
+  }, [notes])
 
 
   const openCount = todos.filter((t) => !t.Completed).length
@@ -241,6 +260,9 @@ function App() {
           onDeleteSelected={deleteSelected}
         />
       )
+      break
+    case 'notes':
+      page = <NotesPage notes={notes} onAdd={addNote} onDelete={deleteNote} />
       break
     case 'progress':
       page = <ProgressPage />

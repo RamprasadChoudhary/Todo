@@ -7,6 +7,7 @@ import { routePath } from "../hooks/useHashRoute";
 const NAV_ITEMS = [
     { route: "today", label: "Today", icon: "today" },
     { route: "tasks", label: "Tasks", icon: "list" },
+    { route: "notes", label: "Notes", icon: "note" },
     { route: "progress", label: "Progress", icon: "chart" },
     { route: "history", label: "History", icon: "clock" },
     { route: "settings", label: "Settings", icon: "gear" },
