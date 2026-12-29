@@ -34,8 +34,31 @@ export function normalizeTask(raw) {
           ),
         ]
       : [],
+    subtasks: normalizeSubtasks(raw.subtasks),
     Completed: Boolean(raw.Completed ?? raw.completed),
   }
+}
+
+function normalizeSubtasks(value) {
+  if (!Array.isArray(value)) return []
+  return value
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => item !== null && typeof item === 'object' && !Array.isArray(item))
+    .map(({ item, index }) => ({
+      id: typeof item.id === 'string' || typeof item.id === 'number' ? item.id : `sub-${index}`,
+      title: typeof item.title === 'string' ? item.title.trim() : '',
+      done: Boolean(item.done),
+    }))
+    .filter((s) => s.title !== '')
+}
+
+export function subtaskProgress(task) {
+  const subtasks = Array.isArray(task?.subtasks) ? task.subtasks : []
+  return { done: subtasks.filter((s) => s && s.done).length, total: subtasks.length }
+}
+
+export function newId() {
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
 export function loadTodos() {

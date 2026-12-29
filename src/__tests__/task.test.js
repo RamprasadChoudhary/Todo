@@ -8,6 +8,8 @@ import {
   parseTags,
   formatTags,
   isOverdue,
+  subtaskProgress,
+  newId,
 } from '../utils/task'
 
 beforeEach(() => {
@@ -60,6 +62,7 @@ describe('normalizeTask', () => {
       dueDate: null,
       priority: 'medium',
       tags: [],
+      subtasks: [],
       Completed: false,
     })
   })
@@ -82,6 +85,7 @@ describe('normalizeTask', () => {
       dueDate: '2024-05-01',
       priority: 'high',
       tags: ['work', 'home'],
+      subtasks: [],
       Completed: true,
     }
     expect(normalizeTask(task)).toEqual(task)
@@ -104,6 +108,7 @@ describe('normalizeTask', () => {
       dueDate: null,
       priority: 'medium',
       tags: [],
+      subtasks: [],
       Completed: false,
     })
   })
@@ -117,6 +122,71 @@ describe('normalizeTask', () => {
       'work',
       'home',
     ])
+  })
+})
+
+describe('subtasks', () => {
+  test.each([
+    ['missing', undefined],
+    ['a string', 'x'],
+    ['an object', { title: 'a' }],
+    ['null', null],
+  ])('%s subtasks become []', (_label, subtasks) => {
+    expect(normalizeTask({ id: 1, todo: 'x', subtasks }).subtasks).toEqual([])
+  })
+
+  test('drops null, array and non-object items and empty titles; keeps id, trims title, coerces done', () => {
+    const result = normalizeTask({
+      id: 1,
+      todo: 'x',
+      subtasks: [
+        null,
+        [1],
+        3,
+        'str',
+        { id: 'a', title: '  First  ', done: 1 },
+        { id: 7, title: 'Second' },
+        { title: 'No id', done: true },
+        { id: {}, title: 'Bad id' },
+        { id: 'e', title: '   ' },
+        { id: 'f', title: 42 },
+      ],
+    })
+    expect(result.subtasks).toEqual([
+      { id: 'a', title: 'First', done: true },
+      { id: 7, title: 'Second', done: false },
+      { id: 'sub-6', title: 'No id', done: true },
+      { id: 'sub-7', title: 'Bad id', done: false },
+    ])
+  })
+
+  test('loadTodos does not crash on malformed subtasks', () => {
+    localStorage.setItem(
+      'todos',
+      JSON.stringify([{ id: 1, todo: 'A', subtasks: [null, { title: '' }, { id: 's', title: 'Ok' }] }])
+    )
+    expect(loadTodos()[0].subtasks).toEqual([{ id: 's', title: 'Ok', done: false }])
+  })
+
+  test('subtaskProgress counts done and total', () => {
+    expect(subtaskProgress({ subtasks: [] })).toEqual({ done: 0, total: 0 })
+    expect(subtaskProgress({})).toEqual({ done: 0, total: 0 })
+    expect(
+      subtaskProgress({
+        subtasks: [
+          { id: 1, title: 'a', done: true },
+          { id: 2, title: 'b', done: false },
+          { id: 3, title: 'c', done: true },
+        ],
+      })
+    ).toEqual({ done: 2, total: 3 })
+  })
+
+  test('newId returns distinct strings', () => {
+    const a = newId()
+    const b = newId()
+    expect(typeof a).toBe('string')
+    expect(a).not.toBe(b)
   })
 })
 
@@ -140,7 +210,7 @@ describe('loadTodos', () => {
       JSON.stringify([null, 5, 'x', [1], { id: 1, todo: 'Old', completed: true }])
     )
     expect(loadTodos()).toEqual([
-      { id: 1, todo: 'Old', notes: '', dueDate: null, priority: 'medium', tags: [], Completed: true },
+      { id: 1, todo: 'Old', notes: '', dueDate: null, priority: 'medium', tags: [], subtasks: [], Completed: true },
     ])
   })
 })

@@ -1,19 +1,20 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from '../App'
+import { todayString } from '../utils/task'
 
 // Button labels copied exactly from TodoItem.jsx.
 const EDIT = '\u270F\uFE0F' // ✏️
 const DELETE = '\u274C' // ❌
 
 // Fields every saved task has after this change, for old or title-only tasks.
-const DEFAULTS = { notes: '', dueDate: null, priority: 'medium', tags: [] }
+const DEFAULTS = { notes: '', dueDate: null, priority: 'medium', tags: [], subtasks: [] }
 
 const seed = (todos) => localStorage.setItem('todos', JSON.stringify(todos))
 const saved = () => JSON.parse(localStorage.getItem('todos'))
 const itemFor = (text) => within(screen.getByDisplayValue(text).closest('article'))
 const cardTitles = () =>
-  screen.getAllByRole('article').map((a) => within(a).getByRole('textbox').value)
+  screen.getAllByRole('article').map((a) => within(a).getByLabelText('Task title').value)
 const addInput = () => screen.getAllByPlaceholderText('Write Todo...')[0]
 
 beforeEach(() => {
@@ -71,6 +72,7 @@ describe('App', () => {
       dueDate: '2999-12-31',
       priority: 'high',
       tags: ['travel', 'home'],
+      subtasks: [],
       Completed: false,
     })
 
@@ -175,6 +177,7 @@ describe('App', () => {
         dueDate: '2000-01-01',
         priority: 'low',
         tags: ['a', 'b'],
+        subtasks: [],
         Completed: false,
       },
     ])
@@ -220,7 +223,7 @@ describe('App', () => {
     const user = userEvent.setup()
     render(<App />)
 
-    const checkbox = itemFor('Alpha').getByRole('checkbox')
+    const checkbox = itemFor('Alpha').getByRole('checkbox', { name: 'Mark complete' })
     expect(screen.getByText('2 tasks left')).toBeInTheDocument()
 
     await user.click(checkbox)
@@ -276,7 +279,7 @@ describe('App', () => {
     seed([{ id: 1, todo: 'Finished', Completed: true }])
     render(<App />)
 
-    expect(itemFor('Finished').getByRole('checkbox')).toBeChecked()
+    expect(itemFor('Finished').getByRole('checkbox', { name: 'Mark complete' })).toBeChecked()
   })
 
   test('with no todos, shows "No todos yet" and no counter', () => {
@@ -335,7 +338,7 @@ describe('Old and malformed saved data', () => {
     ])
     expect(itemFor('Old one').getByText('Medium')).toBeInTheDocument()
     expect(itemFor('Old one').queryByText(/^Due /)).not.toBeInTheDocument()
-    expect(itemFor('Old two').getByRole('checkbox')).toBeChecked()
+    expect(itemFor('Old two').getByRole('checkbox', { name: 'Mark complete' })).toBeChecked()
   })
 
   test('old tasks can be edited, completed and deleted', async () => {
@@ -352,7 +355,7 @@ describe('Old and malformed saved data', () => {
     await user.click(one.getByRole('button', { name: 'Save' }))
     expect(saved()[0]).toEqual({ id: 1, todo: 'Old one', ...DEFAULTS, priority: 'high', Completed: false })
 
-    await user.click(itemFor('Old two').getByRole('checkbox'))
+    await user.click(itemFor('Old two').getByRole('checkbox', { name: 'Mark complete' }))
     expect(saved()[1]).toEqual({ id: 2, todo: 'Old two', ...DEFAULTS, Completed: true })
 
     await user.click(itemFor('Old two').getByRole('button', { name: DELETE }))
@@ -519,7 +522,7 @@ describe('History', () => {
     const user = userEvent.setup()
     render(<App />)
 
-    const checkbox = itemFor('Alpha').getByRole('checkbox')
+    const checkbox = itemFor('Alpha').getByRole('checkbox', { name: 'Mark complete' })
     await user.click(checkbox)
     expect(checkbox).toBeChecked()
     expect(savedHistory()).toHaveLength(1)
@@ -545,7 +548,7 @@ describe('History', () => {
     const user = userEvent.setup()
     render(<App />)
 
-    await user.click(itemFor('Old').getByRole('checkbox'))
+    await user.click(itemFor('Old').getByRole('checkbox', { name: 'Mark complete' }))
     expect(saved()).toEqual([{ id: 1, todo: 'Old', ...DEFAULTS, Completed: true }])
   })
 
@@ -559,7 +562,7 @@ describe('History', () => {
     const user = userEvent.setup()
     render(<App />)
 
-    await user.click(itemFor('Alpha').getByRole('checkbox'))
+    await user.click(itemFor('Alpha').getByRole('checkbox', { name: 'Mark complete' }))
     await user.click(itemFor('Beta').getByRole('button', { name: DELETE }))
     expect(screen.queryByDisplayValue('Beta')).not.toBeInTheDocument()
 
@@ -616,7 +619,7 @@ describe('History', () => {
     const user = userEvent.setup()
     render(<App />)
 
-    await user.click(itemFor('Alpha').getByRole('checkbox'))
+    await user.click(itemFor('Alpha').getByRole('checkbox', { name: 'Mark complete' }))
 
     const stored = savedHistory()
     expect(stored).toHaveLength(100)
@@ -630,12 +633,441 @@ describe('History', () => {
     const user = userEvent.setup()
     render(<App />)
 
-    await user.click(itemFor('Alpha').getByRole('checkbox'))
+    await user.click(itemFor('Alpha').getByRole('checkbox', { name: 'Mark complete' }))
     await user.click(tab('History'))
     expect(historyBoxes()).toHaveLength(1)
 
     await user.click(screen.getByRole('button', { name: 'Clear history' }))
     expect(screen.getByText('No history yet')).toBeInTheDocument()
     expect(savedHistory()).toEqual([])
+  })
+})
+
+const searchBox = () => screen.getByLabelText('Search')
+const statusSelect = () => screen.getByLabelText('Status')
+const prioritySelect = () => screen.getByLabelText('Priority filter')
+const tagSelect = () => screen.getByLabelText('Tag')
+const sortSelect = () => screen.getByLabelText('Sort by')
+const clearButton = () => screen.getByRole('button', { name: 'Clear filters' })
+const savedView = () => JSON.parse(localStorage.getItem('todoView'))
+const NO_MATCH = 'No tasks match your search or filters.'
+
+const seedMixed = () =>
+  seed([
+    { id: 1, todo: 'Alpha', priority: 'high', tags: ['work'], Completed: false },
+    { id: 2, todo: 'Beta', priority: 'high', tags: ['work'], Completed: true },
+    { id: 3, todo: 'Gamma', priority: 'low', tags: ['work'], Completed: false },
+    { id: 4, todo: 'Delta', priority: 'high', tags: ['home'], Completed: false },
+    { id: 5, todo: 'Epsilon', priority: 'high', tags: ['work', 'home'], notes: 'Call Bob', Completed: false },
+  ])
+
+describe('Search and filters', () => {
+  test('status Active, priority High and tag work together show only tasks matching all three', async () => {
+    seedMixed()
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.selectOptions(statusSelect(), 'active')
+    expect(cardTitles()).toEqual(['Alpha', 'Gamma', 'Delta', 'Epsilon'])
+    await user.selectOptions(prioritySelect(), 'high')
+    expect(cardTitles()).toEqual(['Alpha', 'Delta', 'Epsilon'])
+    await user.selectOptions(tagSelect(), 'work')
+    expect(cardTitles()).toEqual(['Alpha', 'Epsilon'])
+    // The counter still counts every open task.
+    expect(screen.getByText('4 tasks left')).toBeInTheDocument()
+  })
+
+  test('the tag list shows every tag A to Z', () => {
+    seedMixed()
+    render(<App />)
+    const options = within(tagSelect()).getAllByRole('option').map((o) => o.textContent)
+    expect(options).toEqual(['All', 'home', 'work'])
+  })
+
+  test('search matches title, notes and tags, ignores case, accepts # and updates while typing', async () => {
+    seedMixed()
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.type(searchBox(), 'A')
+    expect(cardTitles()).toEqual(['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon'])
+    await user.type(searchBox(), 'L')
+    expect(cardTitles()).toEqual(['Alpha', 'Epsilon'])
+
+    await user.clear(searchBox())
+    await user.type(searchBox(), 'bob')
+    expect(cardTitles()).toEqual(['Epsilon'])
+
+    await user.clear(searchBox())
+    await user.type(searchBox(), '#HOME')
+    expect(cardTitles()).toEqual(['Delta', 'Epsilon'])
+  })
+
+  test('an empty or spaces-only search shows everything', async () => {
+    seedMixed()
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.type(searchBox(), '   ')
+    expect(cardTitles()).toHaveLength(5)
+    expect(clearButton()).toBeDisabled()
+  })
+
+  test('Overdue shows only open tasks due before today', async () => {
+    seed([
+      { id: 1, todo: 'Late', dueDate: '2000-01-01', Completed: false },
+      { id: 2, todo: 'Late but done', dueDate: '2000-01-01', Completed: true },
+      { id: 3, todo: 'Due today', dueDate: todayString(), Completed: false },
+      { id: 4, todo: 'No date', Completed: false },
+      { id: 5, todo: 'Future', dueDate: '2999-01-01', Completed: false },
+    ])
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.selectOptions(statusSelect(), 'overdue')
+    expect(cardTitles()).toEqual(['Late'])
+
+    await user.selectOptions(statusSelect(), 'completed')
+    expect(cardTitles()).toEqual(['Late but done'])
+  })
+
+  test('Clear filters resets search, status, priority and tag but keeps the sort', async () => {
+    seedMixed()
+    const user = userEvent.setup()
+    render(<App />)
+
+    expect(clearButton()).toBeDisabled()
+    await user.selectOptions(sortSelect(), 'title')
+    expect(clearButton()).toBeDisabled()
+
+    await user.type(searchBox(), 'a')
+    await user.selectOptions(statusSelect(), 'active')
+    await user.selectOptions(prioritySelect(), 'high')
+    await user.selectOptions(tagSelect(), 'work')
+    expect(clearButton()).toBeEnabled()
+    expect(cardTitles()).toEqual(['Alpha', 'Epsilon'])
+
+    await user.click(clearButton())
+
+    expect(searchBox()).toHaveValue('')
+    expect(statusSelect()).toHaveValue('all')
+    expect(prioritySelect()).toHaveValue('all')
+    expect(tagSelect()).toHaveValue('all')
+    expect(sortSelect()).toHaveValue('title')
+    expect(cardTitles()).toEqual(['Alpha', 'Beta', 'Delta', 'Epsilon', 'Gamma'])
+    expect(clearButton()).toBeDisabled()
+  })
+})
+
+describe('Sorting', () => {
+  test('due date puts the earliest first and tasks without a date last in saved order', async () => {
+    seed([
+      { id: 1, todo: 'No date 1' },
+      { id: 2, todo: 'March', dueDate: '2030-03-01' },
+      { id: 3, todo: 'No date 2' },
+      { id: 4, todo: 'January', dueDate: '2030-01-01' },
+      { id: 5, todo: 'No date 3' },
+    ])
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.selectOptions(sortSelect(), 'dueDate')
+    expect(cardTitles()).toEqual(['January', 'March', 'No date 1', 'No date 2', 'No date 3'])
+    // The saved list order is not changed by sorting.
+    expect(saved().map((t) => t.id)).toEqual([1, 2, 3, 4, 5])
+  })
+
+  test('priority orders high, medium, low; title ignores case; newest keeps the saved order', async () => {
+    seed([
+      { id: 1, todo: 'banana', priority: 'low' },
+      { id: 2, todo: 'Cherry', priority: 'high' },
+      { id: 3, todo: 'apple', priority: 'medium' },
+      { id: 4, todo: 'Date', priority: 'high' },
+    ])
+    const user = userEvent.setup()
+    render(<App />)
+
+    expect(sortSelect()).toHaveValue('newest')
+    expect(cardTitles()).toEqual(['banana', 'Cherry', 'apple', 'Date'])
+
+    await user.selectOptions(sortSelect(), 'priority')
+    expect(cardTitles()).toEqual(['Cherry', 'Date', 'apple', 'banana'])
+
+    await user.selectOptions(sortSelect(), 'title')
+    expect(cardTitles()).toEqual(['apple', 'banana', 'Cherry', 'Date'])
+
+    await user.selectOptions(sortSelect(), 'newest')
+    expect(cardTitles()).toEqual(['banana', 'Cherry', 'apple', 'Date'])
+  })
+})
+
+describe('Saved view', () => {
+  test('filters and sort survive unmounting and rendering again; search text does not', async () => {
+    seedMixed()
+    const user = userEvent.setup()
+    const { unmount } = render(<App />)
+
+    await user.selectOptions(statusSelect(), 'active')
+    await user.selectOptions(prioritySelect(), 'high')
+    await user.selectOptions(tagSelect(), 'work')
+    await user.selectOptions(sortSelect(), 'title')
+    await user.type(searchBox(), 'alpha')
+    expect(cardTitles()).toEqual(['Alpha'])
+    expect(savedView()).toEqual({ status: 'active', priority: 'high', tag: 'work', sort: 'title' })
+
+    unmount()
+    render(<App />)
+
+    expect(searchBox()).toHaveValue('')
+    expect(statusSelect()).toHaveValue('active')
+    expect(prioritySelect()).toHaveValue('high')
+    expect(tagSelect()).toHaveValue('work')
+    expect(sortSelect()).toHaveValue('title')
+    expect(cardTitles()).toEqual(['Alpha', 'Epsilon'])
+  })
+
+  test.each([
+    ['malformed JSON', '{not json'],
+    ['unknown values', JSON.stringify({ status: 'weird', priority: 'urgent', tag: '', sort: 'random' })],
+    ['an array', '[1]'],
+  ])('%s falls back to the defaults without crashing', (_label, raw) => {
+    seedMixed()
+    localStorage.setItem('todoView', raw)
+    render(<App />)
+
+    expect(statusSelect()).toHaveValue('all')
+    expect(prioritySelect()).toHaveValue('all')
+    expect(tagSelect()).toHaveValue('all')
+    expect(sortSelect()).toHaveValue('newest')
+    expect(cardTitles()).toHaveLength(5)
+    expect(savedView()).toEqual({ status: 'all', priority: 'all', tag: 'all', sort: 'newest' })
+  })
+
+  test('a saved tag that no longer exists stays selectable and can be cleared', async () => {
+    seedMixed()
+    localStorage.setItem(
+      'todoView',
+      JSON.stringify({ status: 'all', priority: 'all', tag: 'gone', sort: 'newest' })
+    )
+    const user = userEvent.setup()
+    render(<App />)
+
+    expect(tagSelect()).toHaveValue('gone')
+    expect(within(tagSelect()).getByRole('option', { name: 'gone' })).toBeInTheDocument()
+    expect(screen.getByText(NO_MATCH)).toBeInTheDocument()
+
+    await user.click(clearButton())
+    expect(tagSelect()).toHaveValue('all')
+    expect(cardTitles()).toHaveLength(5)
+    expect(within(tagSelect()).queryByRole('option', { name: 'gone' })).not.toBeInTheDocument()
+  })
+})
+
+const selectBox = (title) => screen.getByRole('checkbox', { name: `Select "${title}"` })
+const selectAll = () => screen.getByRole('checkbox', { name: 'Select all shown' })
+
+describe('Bulk actions', () => {
+  const seedFour = () =>
+    seed([
+      { id: 1, todo: 'Alpha', priority: 'high', Completed: false },
+      { id: 2, todo: 'Beta', priority: 'low', Completed: true },
+      { id: 3, todo: 'Gamma', priority: 'high', Completed: false },
+      { id: 4, todo: 'Delta', priority: 'high', Completed: false },
+    ])
+
+  test('the buttons are disabled until something is selected and the count updates', async () => {
+    seedFour()
+    const user = userEvent.setup()
+    render(<App />)
+
+    expect(screen.getByText('0 selected')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Complete selected' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Delete selected' })).toBeDisabled()
+
+    await user.click(selectBox('Alpha'))
+    expect(screen.getByText('1 selected')).toBeInTheDocument()
+    expect(selectAll()).not.toBeChecked()
+    expect(selectAll().indeterminate).toBe(true)
+    expect(screen.getByRole('button', { name: 'Complete selected' })).toBeEnabled()
+
+    await user.click(selectBox('Alpha'))
+    expect(screen.getByText('0 selected')).toBeInTheDocument()
+    expect(selectAll().indeterminate).toBe(false)
+  })
+
+  test('Complete selected marks only selected tasks, logs one entry per open task and clears the selection', async () => {
+    seedFour()
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(selectBox('Alpha'))
+    await user.click(selectBox('Beta'))
+    await user.click(selectBox('Gamma'))
+    await user.click(screen.getByRole('button', { name: 'Complete selected' }))
+
+    expect(saved().map((t) => [t.id, t.Completed])).toEqual([
+      [1, true],
+      [2, true],
+      [3, true],
+      [4, false],
+    ])
+    const history = savedHistory()
+    expect(history).toHaveLength(2)
+    expect(history.every((e) => e.action === 'completed')).toBe(true)
+    expect(history.map((e) => e.text).sort()).toEqual(['Alpha', 'Gamma'])
+    expect(screen.getByText('0 selected')).toBeInTheDocument()
+    expect(selectBox('Alpha')).not.toBeChecked()
+  })
+
+  test('Complete selected moves lowercase completed to Completed', async () => {
+    seed([{ id: 1, todo: 'Old', completed: false }])
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(selectBox('Old'))
+    await user.click(screen.getByRole('button', { name: 'Complete selected' }))
+    expect(saved()).toEqual([{ id: 1, todo: 'Old', ...DEFAULTS, Completed: true }])
+  })
+
+  test('deleting 3 asks first; Cancel changes nothing, OK removes all three with no Undo', async () => {
+    seedFour()
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false)
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(selectBox('Alpha'))
+    await user.click(selectBox('Beta'))
+    await user.click(selectBox('Delta'))
+    await user.click(screen.getByRole('button', { name: 'Delete selected' }))
+
+    expect(confirm).toHaveBeenCalledWith('Delete 3 tasks? This cannot be undone.')
+    expect(cardTitles()).toEqual(['Alpha', 'Beta', 'Gamma', 'Delta'])
+    expect(saved()).toHaveLength(4)
+    expect(savedHistory()).toEqual([])
+    expect(screen.getByText('3 selected')).toBeInTheDocument()
+
+    confirm.mockReturnValue(true)
+    await user.click(screen.getByRole('button', { name: 'Delete selected' }))
+
+    expect(cardTitles()).toEqual(['Gamma'])
+    expect(saved().map((t) => t.id)).toEqual([3])
+    const history = savedHistory()
+    expect(history).toHaveLength(3)
+    expect(history.every((e) => e.action === 'deleted')).toBe(true)
+    expect(history.map((e) => e.text).sort()).toEqual(['Alpha', 'Beta', 'Delta'])
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.getByText('0 selected')).toBeInTheDocument()
+  })
+
+  test('deleting one selected task skips the confirmation and shows the Undo toast', async () => {
+    seedFour()
+    const confirm = jest.spyOn(window, 'confirm')
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(selectBox('Gamma'))
+    await user.click(screen.getByRole('button', { name: 'Delete selected' }))
+
+    expect(confirm).not.toHaveBeenCalled()
+    expect(cardTitles()).toEqual(['Alpha', 'Beta', 'Delta'])
+    expect(screen.getByRole('status')).toHaveTextContent('Deleted "Gamma"')
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(cardTitles()).toEqual(['Alpha', 'Beta', 'Gamma', 'Delta'])
+  })
+
+  test('bulk actions skip selected tasks hidden by a filter', async () => {
+    seedFour()
+    jest.spyOn(window, 'confirm').mockReturnValue(true)
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(selectBox('Alpha'))
+    await user.click(selectBox('Beta'))
+    await user.click(selectBox('Gamma'))
+    await user.selectOptions(prioritySelect(), 'high')
+    expect(cardTitles()).toEqual(['Alpha', 'Gamma', 'Delta'])
+    expect(screen.getByText('2 selected')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Delete selected' }))
+    expect(window.confirm).toHaveBeenCalledWith('Delete 2 tasks? This cannot be undone.')
+    expect(saved().map((t) => t.id)).toEqual([2, 4])
+    expect(savedHistory().map((e) => e.text).sort()).toEqual(['Alpha', 'Gamma'])
+  })
+
+  test('Select all shown selects only shown tasks, and again clears the selection', async () => {
+    seedFour()
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.selectOptions(statusSelect(), 'active')
+    await user.click(selectAll())
+    expect(selectAll()).toBeChecked()
+    expect(screen.getByText('3 selected')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Complete selected' }))
+    expect(saved().every((t) => t.Completed)).toBe(true)
+    expect(savedHistory()).toHaveLength(3)
+    expect(screen.getByText(NO_MATCH)).toBeInTheDocument()
+
+    await user.selectOptions(statusSelect(), 'all')
+    await user.click(selectAll())
+    expect(screen.getByText('4 selected')).toBeInTheDocument()
+    await user.click(selectAll())
+    expect(screen.getByText('0 selected')).toBeInTheDocument()
+    expect(selectAll()).not.toBeChecked()
+  })
+
+  test('a bulk delete while an Undo toast is open makes the earlier delete final', async () => {
+    jest.useFakeTimers()
+    try {
+      seedFour()
+      jest.spyOn(window, 'confirm').mockReturnValue(true)
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+      render(<App />)
+
+      await user.click(itemFor('Alpha').getByRole('button', { name: DELETE }))
+      expect(screen.getByRole('status')).toHaveTextContent('Deleted "Alpha"')
+
+      await user.click(selectBox('Beta'))
+      await user.click(selectBox('Gamma'))
+      await user.click(screen.getByRole('button', { name: 'Delete selected' }))
+
+      expect(screen.queryByRole('status')).not.toBeInTheDocument()
+      act(() => jest.advanceTimersByTime(6000))
+      expect(cardTitles()).toEqual(['Delta'])
+      expect(saved().map((t) => t.id)).toEqual([4])
+      expect(savedHistory()).toHaveLength(3)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+})
+
+describe('Empty states', () => {
+  test('with no todos, shows the empty message and no filter or bulk bars', () => {
+    render(<App />)
+
+    expect(screen.getByText('No todos yet')).toBeInTheDocument()
+    expect(screen.getByText('Add your first task above.')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Search')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete selected' })).not.toBeInTheDocument()
+  })
+
+  test('with todos but no matches, shows the message, hides the bulk bar, and its button clears filters', async () => {
+    seedMixed()
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.type(searchBox(), 'nothing like this')
+    expect(screen.getByText(NO_MATCH)).toBeInTheDocument()
+    expect(screen.queryAllByRole('article')).toHaveLength(0)
+    expect(screen.queryByRole('button', { name: 'Delete selected' })).not.toBeInTheDocument()
+    expect(screen.queryByText('No todos yet')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Clear all filters' }))
+    expect(screen.queryByText(NO_MATCH)).not.toBeInTheDocument()
+    expect(cardTitles()).toHaveLength(5)
+    expect(searchBox()).toHaveValue('')
   })
 })

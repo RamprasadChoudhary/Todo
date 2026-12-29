@@ -4,7 +4,10 @@ import TodoForm from './components/TodoForm'
 import TodoItem from './components/TodoItem'
 import HistoryList from './components/HistoryList'
 import UndoToast from './components/UndoToast'
-import { loadTodos } from './utils/task'
+import FilterBar from './components/FilterBar'
+import BulkBar from './components/BulkBar'
+import { loadTodos, newId } from './utils/task'
+import { VIEW_KEY, allTags, filterTodos, hasActiveFilters, loadView, sortTodos } from './utils/view'
 
 const HISTORY_KEY = 'todoHistory'
 const HISTORY_LIMIT = 100
@@ -32,25 +35,34 @@ function App() {
   const [view, setView] = useState('todos')
   const [lastDeleted, setLastDeleted] = useState(null)
   const undoTimer = useRef(null)
+  // Search text is not saved; status, priority, tag and sort are.
+  const [search, setSearch] = useState('')
+  const [listView, setListView] = useState(loadView)
+  const [selectedIds, setSelectedIds] = useState(() => new Set())
 
   // Entries are built outside the state updater so StrictMode's
   // double-invoked updaters can never create duplicate entries.
-  const logEvent = (action, todo) => {
-    const entry = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  const logEvents = (action, items) => {
+    const entries = items.map((todo) => ({
+      id: newId(),
       todoId: todo.id,
       text: todo.todo,
       action,
       at: Date.now(),
-    }
-    setHistory((prev) => [entry, ...prev].slice(0, HISTORY_LIMIT))
-    return entry.id
+    }))
+    if (entries.length === 0) return []
+    // Newest first: the last item in `items` ends up at the top.
+    const newestFirst = [...entries].reverse()
+    setHistory((prev) => [...newestFirst, ...prev].slice(0, HISTORY_LIMIT))
+    return entries.map((e) => e.id)
   }
+
+  const logEvent = (action, todo) => logEvents(action, [todo])[0]
 
   const clearHistory = () => setHistory([])
 
   const addTodo = (todo) =>{
-    setTodos((prev) => [{id:Date.now(), ...todo}, ...prev])
+    setTodos((prev) => [{id:Date.now(), subtasks: [], ...todo}, ...prev])
   }
   const updateTodo =(id,todo) => {
     setTodos((prev) => prev.map((prevTodo) => (prevTodo.id
@@ -98,7 +110,67 @@ function App() {
     }))
   }
 
+  const shown = sortTodos(filterTodos(todos, { search, ...listView }), listView.sort)
+  const selectedShown = shown.filter((t) => selectedIds.has(t.id))
+  const clearSelection = () => setSelectedIds(new Set())
+
+  const toggleSelect = (id) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const toggleSelectAll = () => {
+    const allShownSelected = shown.length > 0 && shown.every((t) => selectedIds.has(t.id))
+    setSelectedIds(allShownSelected ? new Set() : new Set(shown.map((t) => t.id)))
+  }
+
+  // Bulk actions use only selected tasks that are shown, never ones hidden by a filter.
+  const completeSelected = () => {
+    const items = selectedShown
+    if (items.length === 0) return
+    const ids = new Set(items.map((t) => t.id))
+    logEvents('completed', items.filter((t) => !(t.Completed ?? t.completed)))
+    setTodos((prev) => prev.map((prevTodo) => {
+      if (!ids.has(prevTodo.id)) return prevTodo
+      const rest = { ...prevTodo }
+      delete rest.completed
+      return { ...rest, Completed: true }
+    }))
+    clearSelection()
+  }
+
+  const deleteSelected = () => {
+    const items = selectedShown
+    const n = items.length
+    if (n === 0) return
+    if (n === 1) {
+      deleteTodo(items[0].id)
+      clearSelection()
+      return
+    }
+    if (!window.confirm(`Delete ${n} tasks? This cannot be undone.`)) return
+    const ids = new Set(items.map((t) => t.id))
+    logEvents('deleted', items)
+    setTodos((prev) => prev.filter((todo) => !ids.has(todo.id)))
+    // A pending single delete becomes final.
+    clearTimeout(undoTimer.current)
+    setLastDeleted(null)
+    clearSelection()
+  }
+
+  const clearFilters = () => {
+    setSearch('')
+    setListView((prev) => ({ ...prev, status: 'all', priority: 'all', tag: 'all' }))
+  }
+
   useEffect(() => () => clearTimeout(undoTimer.current), [])
+  useEffect(() => {
+    localStorage.setItem(VIEW_KEY, JSON.stringify(listView))
+  }, [listView])
   useEffect(() => {
     localStorage.setItem("todos",JSON.stringify(todos))
   },[todos])
@@ -138,17 +210,56 @@ function App() {
                             <TodoForm/>
                         </div>
                         {todos.length === 0 ? (
-                          <p className="text-center text-white/80">No todos yet</p>
+                          <>
+                            <p className="text-center text-white/80">No todos yet</p>
+                            <p className="text-center text-white/60 text-sm">Add your first task above.</p>
+                          </>
                         ) : (
                           <>
                             <p aria-live="polite" className="text-center mb-4">
                               {openCount} {openCount === 1 ? 'task' : 'tasks'} left
                             </p>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                                {todos.map((todo) => (
-                                  <TodoItem key={todo.id} todo={todo}/>
-                                ))}
-                            </div>
+                            <FilterBar
+                              search={search}
+                              onSearch={setSearch}
+                              view={listView}
+                              onChange={setListView}
+                              tags={allTags(todos)}
+                              onClear={clearFilters}
+                              canClear={hasActiveFilters(listView, search)}
+                            />
+                            {shown.length > 0 && (
+                              <BulkBar
+                                shownCount={shown.length}
+                                selectedCount={selectedShown.length}
+                                onToggleAll={toggleSelectAll}
+                                onComplete={completeSelected}
+                                onDelete={deleteSelected}
+                              />
+                            )}
+                            {shown.length === 0 ? (
+                              <div className="text-center">
+                                <p className="text-white/80 mb-2">No tasks match your search or filters.</p>
+                                <button
+                                  type="button"
+                                  onClick={clearFilters}
+                                  className="rounded-lg px-3 py-1.5 bg-gray-500 text-white"
+                                >
+                                  Clear all filters
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                                  {shown.map((todo) => (
+                                    <TodoItem
+                                      key={todo.id}
+                                      todo={todo}
+                                      selected={selectedIds.has(todo.id)}
+                                      onSelect={toggleSelect}
+                                    />
+                                  ))}
+                              </div>
+                            )}
                           </>
                         )}
                       </>
