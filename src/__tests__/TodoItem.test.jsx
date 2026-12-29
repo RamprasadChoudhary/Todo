@@ -84,12 +84,22 @@ describe('TodoItem', () => {
     expect(deleteTodo).toHaveBeenCalledWith(1)
   })
 
-  test('with completed: true, the checkbox is ticked, text is struck through and edit is disabled', () => {
-    // Lowercase `completed` is the prop TodoItem reads (see known bug in App.test.jsx).
-    renderItem({ id: 2, todo: 'Done task', completed: true })
+  test.each([
+    ['Completed: true', { id: 2, todo: 'Done task', Completed: true }],
+    ['older completed: true', { id: 2, todo: 'Done task', completed: true }],
+  ])('with %s, the checkbox is ticked, text is struck through and edit is disabled', (_label, todo) => {
+    renderItem(todo)
 
     expect(screen.getByRole('checkbox')).toBeChecked()
     expect(screen.getByDisplayValue('Done task')).toHaveClass('line-through')
     expect(screen.getByRole('button', { name: EDIT })).toBeDisabled()
+  })
+
+  test('with Completed: false, the checkbox is unticked and edit is enabled', () => {
+    renderItem(baseTodo)
+
+    expect(screen.getByRole('checkbox')).not.toBeChecked()
+    expect(screen.getByDisplayValue('Buy milk')).not.toHaveClass('line-through')
+    expect(screen.getByRole('button', { name: EDIT })).toBeEnabled()
   })
 })
