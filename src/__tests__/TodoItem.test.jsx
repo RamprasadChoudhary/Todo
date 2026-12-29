@@ -124,6 +124,22 @@ describe('TodoItem', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
   })
 
+  test('saving an edit with a wrong date shows the error, keeps the form open and does not call updateTodo', async () => {
+    const user = userEvent.setup()
+    const { updateTodo } = renderItem(baseTodo)
+
+    await user.click(screen.getByRole('button', { name: EDIT }))
+    // jsdom never reports a half-typed date, so the browser state is simulated.
+    const due = screen.getByLabelText('Due date')
+    Object.defineProperty(due, 'validity', { configurable: true, value: { badInput: true } })
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(updateTodo).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a real due date with a 4-digit year.')
+    expect(due).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
+  })
+
   test('Cancel leaves the task unchanged and returns to the display', async () => {
     const user = userEvent.setup()
     const { updateTodo } = renderItem(baseTodo)
@@ -320,13 +336,34 @@ describe('Subtasks', () => {
     expect(screen.getByRole('checkbox', { name: 'Mark subtask "C" done' })).not.toBeChecked()
   })
 
-  test.each([[''], ['   ']])('adding the blank title %p does nothing', async (text) => {
+  test.each([[''], ['   ']])('adding the blank title %p shows an error and saves nothing; typing clears it', async (text) => {
     const user = userEvent.setup()
     const { updateTodo } = renderItem(base)
-    if (text) await user.type(screen.getByLabelText('New subtask'), text)
+    const input = screen.getByLabelText('New subtask')
+    if (text) await user.type(input, text)
     await user.click(screen.getByRole('button', { name: 'Add subtask' }))
     expect(updateTodo).not.toHaveBeenCalled()
     expect(screen.queryByText(/of \d+ done/)).not.toBeInTheDocument()
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('Subtask title is required.')
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(input).toHaveAttribute('aria-describedby', alert.id)
+
+    await user.type(input, 'a')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(input).toHaveAttribute('aria-invalid', 'false')
+    expect(input).not.toHaveAttribute('aria-describedby')
+  })
+
+  test('opening the edit form clears the subtask error', async () => {
+    const user = userEvent.setup()
+    renderItem(base)
+    await user.click(screen.getByRole('button', { name: 'Add subtask' }))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: EDIT }))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByLabelText('New subtask')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   test('a card with no subtasks (or no subtasks field) shows no progress text', () => {

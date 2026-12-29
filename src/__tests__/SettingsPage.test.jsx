@@ -42,6 +42,12 @@ describe('Import', () => {
     ['task 3 with no title', () => jsonFile('[{"todo":"A"},{"todo":"B"},{"id":3}]'), 'Task 3 has no title.'],
     ['task 3 with a spaces-only title', () => jsonFile('[{"todo":"A"},{"todo":"B"},{"todo":"  "}]'), 'Task 3 has no title.'],
     ['a non-object item', () => jsonFile('[{"todo":"A"},null]'), 'Task 2 has no title.'],
+    ['a wrong priority', () => jsonFile('[{"todo":"A"},{"todo":"Buy milk","priority":"urgent"}]'), 'Task 2 "Buy milk": Priority must be low, medium or high.'],
+    [
+      'several wrong fields',
+      () => jsonFile('[{"todo":"A","notes":1,"priority":"x"},{"todo":"B","dueDate":"2025-02-31"}]'),
+      'Task 1 "A": Notes must be text. Task 1 "A": Priority must be low, medium or high. Task 2 "B": Due date must be a real date written as YYYY-MM-DD.',
+    ],
     ['a file over 5 MB', bigFile, 'This file is too large to import (over 5 MB).'],
   ])('rejects %s and changes nothing', async (_label, makeFile, message) => {
     seed(EXISTING)

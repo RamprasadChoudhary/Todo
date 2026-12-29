@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTodo } from "../context";
 import { isOverdue, newId, subtaskProgress } from "../utils/task";
+import { fieldErrors, subtaskSchema } from "../utils/taskSchema";
 import { formatDisplayDate } from "../utils/dates";
 import TodoForm from "./TodoForm";
 import Badge from "./ui/Badge";
 import Button from "./ui/Button";
+import FieldError from "./ui/FieldError";
 import IconButton from "./ui/IconButton";
 import Icon from "./ui/Icons";
 import { checkboxClass, fieldClass } from "./ui/styles";
@@ -16,6 +18,8 @@ const REPEAT_LABELS = { daily: "Repeats daily", weekly: "Repeats weekly", monthl
 function TodoItem({ todo, selected = false, onSelect }) {
     const [isTodoEditable,setIsTodoEditable]=useState(false)
     const [newSubtask, setNewSubtask] = useState("")
+    const [subtaskError, setSubtaskError] = useState("")
+    const subtaskErrorId = `${useId()}-subtask-error`
     const {updateTodo,deleteTodo,toggleComplete}  = useTodo()
     const isDone = Boolean(todo.Completed ?? todo.completed)
     const overdue = isOverdue(todo)
@@ -35,10 +39,14 @@ function TodoItem({ todo, selected = false, onSelect }) {
     const deleteSubtask = (id) => saveSubtasks(subtasks.filter((s) => s.id !== id))
     const addSubtask = (e) => {
         e.preventDefault()
-        const trimmed = newSubtask.trim()
-        if (!trimmed) return
-        saveSubtasks([...subtasks, { id: newId(), title: trimmed, done: false }])
+        const result = subtaskSchema.safeParse({ title: newSubtask })
+        if (!result.success) {
+            setSubtaskError(fieldErrors(result.error).title)
+            return
+        }
+        saveSubtasks([...subtasks, { id: newId(), title: result.data.title, done: false }])
         setNewSubtask("")
+        setSubtaskError("")
     }
     return (
         <article
@@ -89,6 +97,7 @@ function TodoItem({ todo, selected = false, onSelect }) {
                             icon="pencil"
                             onClick={() => {
                                 if (isDone) return;
+                                setSubtaskError("");
                                 setIsTodoEditable(true);
                             }}
                             disabled={isDone}
@@ -157,12 +166,22 @@ function TodoItem({ todo, selected = false, onSelect }) {
                             placeholder="Add subtask"
                             className={fieldClass}
                             value={newSubtask}
-                            onChange={(e) => setNewSubtask(e.target.value)}
+                            aria-invalid={Boolean(subtaskError)}
+                            aria-describedby={subtaskError ? subtaskErrorId : undefined}
+                            onChange={(e) => {
+                                setNewSubtask(e.target.value)
+                                setSubtaskError("")
+                            }}
                         />
                         <Button type="submit" variant="secondary" size="sm">
                             Add subtask
                         </Button>
                     </form>
+                    {subtaskError && (
+                        <div className="w-full">
+                            <FieldError id={subtaskErrorId} message={subtaskError} />
+                        </div>
+                    )}
                 </>
             )}
         </article>

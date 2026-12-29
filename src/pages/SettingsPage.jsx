@@ -129,7 +129,7 @@ function SettingsPage({ themePref, onThemeChange, onImport }) {
                         </div>
                     </div>
                     {error && (
-                        <p id={`${baseId}-import-error`} role="alert" className="mt-3 text-sm font-medium text-danger">
+                        <p id={`${baseId}-import-error`} role="alert" className="mt-3 whitespace-pre-line text-sm font-medium text-danger">
                             {error}
                         </p>
                     )}

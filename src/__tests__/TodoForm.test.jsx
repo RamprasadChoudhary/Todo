@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { TodoProvider } from '../context'
 import TodoForm from '../components/TodoForm'
@@ -157,6 +157,113 @@ describe('TodoForm', () => {
 
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(onCancel).toHaveBeenCalledTimes(1)
+  })
+
+  // jsdom never reports a half-typed date, so the browser state is simulated.
+  const simulateHalfTypedDate = (badInput = true) =>
+    Object.defineProperty(screen.getByLabelText('Due date'), 'validity', {
+      configurable: true,
+      value: { badInput },
+    })
+  const DATE_ERROR = 'Enter a real due date with a 4-digit year.'
+
+  test('a half-typed due date shows a message, saves nothing and keeps the other values', async () => {
+    const user = userEvent.setup()
+    const { addTodo, input, button } = renderForm()
+    await user.type(input, 'Plan trip')
+    await user.type(screen.getByLabelText('Notes'), 'Book hotel')
+    await user.type(screen.getByLabelText('Tags'), 'travel')
+    await user.selectOptions(screen.getByLabelText('Priority'), 'high')
+    await user.selectOptions(screen.getByLabelText('Repeat'), 'weekly')
+    simulateHalfTypedDate()
+
+    await user.click(button)
+
+    expect(addTodo).not.toHaveBeenCalled()
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent(DATE_ERROR)
+    expect(screen.getByLabelText('Due date')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Due date')).toHaveAttribute('aria-describedby', alert.id)
+    expect(input).toHaveValue('Plan trip')
+    expect(screen.getByLabelText('Notes')).toHaveValue('Book hotel')
+    expect(screen.getByLabelText('Tags')).toHaveValue('travel')
+    expect(screen.getByLabelText('Priority')).toHaveValue('high')
+    expect(screen.getByLabelText('Repeat')).toHaveValue('weekly')
+
+    simulateHalfTypedDate(false)
+    await user.type(screen.getByLabelText('Due date'), '2030-04-05')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await user.click(button)
+    expect(addTodo).toHaveBeenCalledWith(expect.objectContaining({ dueDate: '2030-04-05', repeat: 'weekly' }))
+  })
+
+  // The value is empty both before and after clearing, so no change event reaches the form.
+  test.each([
+    ['key up', (due) => fireEvent.keyUp(due, { key: 'Backspace' })],
+    ['blur', (due) => fireEvent.blur(due)],
+    ['input', (due) => fireEvent.input(due)],
+  ])('clearing a rejected half-typed due date removes the message on %s', async (_label, fire) => {
+    const user = userEvent.setup()
+    const { addTodo, input, button } = renderForm()
+    const due = screen.getByLabelText('Due date')
+    await user.type(input, 'Plan trip')
+    simulateHalfTypedDate()
+    await user.click(button)
+    expect(screen.getByRole('alert')).toHaveTextContent(DATE_ERROR)
+
+    // Still half-typed: the message stays.
+    fire(due)
+    expect(screen.getByRole('alert')).toHaveTextContent(DATE_ERROR)
+    expect(due).toHaveAttribute('aria-invalid', 'true')
+
+    simulateHalfTypedDate(false)
+    fire(due)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(due).toHaveAttribute('aria-invalid', 'false')
+    expect(due).not.toHaveAttribute('aria-describedby')
+
+    await user.click(button)
+    expect(addTodo).toHaveBeenCalledWith({ todo: 'Plan trip', ...DEFAULTS, Completed: false })
+  })
+
+  test('two wrong fields show two linked messages; fixing one leaves the other', async () => {
+    const user = userEvent.setup()
+    const { addTodo, input, button } = renderForm()
+    const due = screen.getByLabelText('Due date')
+    simulateHalfTypedDate()
+
+    await user.click(button)
+
+    expect(addTodo).not.toHaveBeenCalled()
+    expect(screen.getAllByRole('alert')).toHaveLength(2)
+    const titleError = screen.getByText('Title is required.')
+    const dateError = screen.getByText(DATE_ERROR)
+    expect(titleError.id).not.toBe(dateError.id)
+    expect(input).toHaveAttribute('aria-describedby', titleError.id)
+    expect(due).toHaveAttribute('aria-describedby', dateError.id)
+
+    await user.type(input, 'a')
+    expect(screen.queryByText('Title is required.')).not.toBeInTheDocument()
+    expect(screen.getByText(DATE_ERROR)).toBeInTheDocument()
+    expect(due).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  test('a five-digit year shows a message and saves nothing', async () => {
+    const user = userEvent.setup()
+    const { addTodo, input, button } = renderForm()
+    await user.type(input, 'A')
+    fireEvent.change(screen.getByLabelText('Due date'), { target: { value: '12025-01-01' } })
+    expect(screen.getByLabelText('Due date')).toHaveValue('12025-01-01')
+
+    await user.click(button)
+
+    expect(addTodo).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent(DATE_ERROR)
+  })
+
+  test('the browser popup is turned off so our messages show', () => {
+    const { input } = renderForm()
+    expect(input.form).toHaveAttribute('novalidate')
   })
 
   test('no Cancel button without onCancel', () => {

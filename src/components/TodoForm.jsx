@@ -1,7 +1,9 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTodo } from "../context";
-import { DEFAULT_PRIORITY, REPEATS, formatTags, parseTags, repeatFields } from "../utils/task";
+import { DEFAULT_PRIORITY, REPEATS, formatTags, repeatFields } from "../utils/task";
+import { fieldErrors, taskFormSchema } from "../utils/taskSchema";
 import Button from "./ui/Button";
+import FieldError from "./ui/FieldError";
 import { fieldClass, labelClass } from "./ui/styles";
 
 // Used for adding (no props) and for editing (initialTask + onSubmit).
@@ -15,36 +17,64 @@ function TodoForm({ initialTask, onSubmit, onCancel, submitLabel = "Add" }) {
     const [repeat, setRepeat] = useState(
         REPEATS.includes(initialTask?.repeat) ? initialTask.repeat : "none"
     )
-    const [error, setError] = useState("")
+    // Messages by field: todo, dueDate, priority, repeat, tags, notes.
+    const [errors, setErrors] = useState({})
+    const dueRef = useRef(null)
 
     const baseId = useId()
     const ids = {
         title: `${baseId}-title`,
-        error: `${baseId}-title-error`,
+        titleError: `${baseId}-title-error`,
         notes: `${baseId}-notes`,
+        notesError: `${baseId}-notes-error`,
         due: `${baseId}-due`,
+        dueError: `${baseId}-due-error`,
         priority: `${baseId}-priority`,
+        priorityError: `${baseId}-priority-error`,
         tags: `${baseId}-tags`,
+        tagsError: `${baseId}-tags-error`,
         repeat: `${baseId}-repeat`,
+        repeatError: `${baseId}-repeat-error`,
+    }
+
+    const clearError = (field) =>
+        setErrors((current) => {
+            if (!current[field]) return current
+            const next = { ...current }
+            delete next[field]
+            return next
+        })
+
+    // A half-typed date already has an empty value, so emptying it does not fire onChange.
+    // Chrome may not fire an input event either, so this also runs on key up and blur.
+    const clearErrorIfDateEmptied = (e) => {
+        const { value, validity } = e.currentTarget
+        if (value === "" && !validity.badInput) clearError("dueDate")
     }
 
     const submit = (e) => {
         e.preventDefault()
 
-        const trimmed = title.trim()
-        if (!trimmed) {
-            setError("Title is required.")
+        // A half-typed date has an empty value, so ask the browser whether it is incomplete.
+        // Otherwise it would be saved as no date.
+        const dueInput = dueRef.current
+        const dueValue = dueInput.validity.badInput ? "invalid" : dueInput.value
+
+        const result = taskFormSchema.safeParse({
+            todo: title,
+            notes,
+            dueDate: dueValue,
+            priority,
+            repeat,
+            tags: tagsText,
+        })
+        if (!result.success) {
+            setErrors(fieldErrors(result.error))
             return
         }
 
-        const fields = {
-            todo: trimmed,
-            notes: notes.trim(),
-            dueDate: dueDate || null,
-            priority,
-            tags: parseTags(tagsText),
-            ...repeatFields(repeat, dueDate || null),
-        }
+        const { repeat: repeatValue, ...rest } = result.data
+        const fields = { ...rest, ...repeatFields(repeatValue, rest.dueDate) }
 
         if (onSubmit) {
             onSubmit(fields)
@@ -58,11 +88,11 @@ function TodoForm({ initialTask, onSubmit, onCancel, submitLabel = "Add" }) {
         setPriority(DEFAULT_PRIORITY)
         setTagsText("")
         setRepeat("none")
-        setError("")
+        setErrors({})
     }
 
     return (
-        <form onSubmit={submit} className="flex flex-col gap-4 w-full">
+        <form onSubmit={submit} noValidate className="flex flex-col gap-4 w-full">
             <div>
                 <label htmlFor={ids.title} className={labelClass}>Title</label>
                 <div className="flex flex-col gap-2 sm:flex-row">
@@ -72,11 +102,11 @@ function TodoForm({ initialTask, onSubmit, onCancel, submitLabel = "Add" }) {
                         placeholder="Write Todo..."
                         className={fieldClass}
                         value={title}
-                        aria-invalid={Boolean(error)}
-                        aria-describedby={error ? ids.error : undefined}
+                        aria-invalid={Boolean(errors.todo)}
+                        aria-describedby={errors.todo ? ids.titleError : undefined}
                         onChange={(e) => {
                             setTitle(e.target.value)
-                            if (error) setError("")
+                            clearError("todo")
                         }}
                     />
                     <div className="flex gap-2">
@@ -90,22 +120,28 @@ function TodoForm({ initialTask, onSubmit, onCancel, submitLabel = "Add" }) {
                         )}
                     </div>
                 </div>
-                {error && (
-                    <p id={ids.error} role="alert" className="text-sm font-medium text-danger mt-1 text-left">
-                        {error}
-                    </p>
-                )}
+                <FieldError id={ids.titleError} message={errors.todo} />
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
                     <label htmlFor={ids.due} className={labelClass}>Due date</label>
                     <input
+                        ref={dueRef}
                         id={ids.due}
                         type="date"
                         className={fieldClass}
                         value={dueDate}
-                        onChange={(e) => setDueDate(e.target.value)}
+                        aria-invalid={Boolean(errors.dueDate)}
+                        aria-describedby={errors.dueDate ? ids.dueError : undefined}
+                        onChange={(e) => {
+                            setDueDate(e.target.value)
+                            clearError("dueDate")
+                        }}
+                        onInput={clearErrorIfDateEmptied}
+                        onKeyUp={clearErrorIfDateEmptied}
+                        onBlur={clearErrorIfDateEmptied}
                     />
+                    <FieldError id={ids.dueError} message={errors.dueDate} />
                 </div>
                 <div>
                     <label htmlFor={ids.priority} className={labelClass}>Priority</label>
@@ -113,12 +149,18 @@ function TodoForm({ initialTask, onSubmit, onCancel, submitLabel = "Add" }) {
                         id={ids.priority}
                         className={fieldClass}
                         value={priority}
-                        onChange={(e) => setPriority(e.target.value)}
+                        aria-invalid={Boolean(errors.priority)}
+                        aria-describedby={errors.priority ? ids.priorityError : undefined}
+                        onChange={(e) => {
+                            setPriority(e.target.value)
+                            clearError("priority")
+                        }}
                     >
                         <option value="low">Low</option>
                         <option value="medium">Medium</option>
                         <option value="high">High</option>
                     </select>
+                    <FieldError id={ids.priorityError} message={errors.priority} />
                 </div>
                 <div>
                     <label htmlFor={ids.repeat} className={labelClass}>Repeat</label>
@@ -126,13 +168,19 @@ function TodoForm({ initialTask, onSubmit, onCancel, submitLabel = "Add" }) {
                         id={ids.repeat}
                         className={fieldClass}
                         value={repeat}
-                        onChange={(e) => setRepeat(e.target.value)}
+                        aria-invalid={Boolean(errors.repeat)}
+                        aria-describedby={errors.repeat ? ids.repeatError : undefined}
+                        onChange={(e) => {
+                            setRepeat(e.target.value)
+                            clearError("repeat")
+                        }}
                     >
                         <option value="none">None</option>
                         <option value="daily">Daily</option>
                         <option value="weekly">Weekly</option>
                         <option value="monthly">Monthly</option>
                     </select>
+                    <FieldError id={ids.repeatError} message={errors.repeat} />
                 </div>
                 <div>
                     <label htmlFor={ids.tags} className={labelClass}>Tags</label>
@@ -142,8 +190,14 @@ function TodoForm({ initialTask, onSubmit, onCancel, submitLabel = "Add" }) {
                         placeholder="e.g. work, home"
                         className={fieldClass}
                         value={tagsText}
-                        onChange={(e) => setTagsText(e.target.value)}
+                        aria-invalid={Boolean(errors.tags)}
+                        aria-describedby={errors.tags ? ids.tagsError : undefined}
+                        onChange={(e) => {
+                            setTagsText(e.target.value)
+                            clearError("tags")
+                        }}
                     />
+                    <FieldError id={ids.tagsError} message={errors.tags} />
                 </div>
             </div>
             <div>
@@ -153,8 +207,14 @@ function TodoForm({ initialTask, onSubmit, onCancel, submitLabel = "Add" }) {
                     rows={2}
                     className={fieldClass}
                     value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
+                    aria-invalid={Boolean(errors.notes)}
+                    aria-describedby={errors.notes ? ids.notesError : undefined}
+                    onChange={(e) => {
+                        setNotes(e.target.value)
+                        clearError("notes")
+                    }}
                 />
+                <FieldError id={ids.notesError} message={errors.notes} />
             </div>
         </form>
     );
