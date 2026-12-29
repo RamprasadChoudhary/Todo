@@ -42,7 +42,7 @@ function TodoItem({ todo, selected = false, onSelect }) {
     }
     return (
         <article
-            className={`flex flex-wrap items-start gap-2 rounded-2xl p-4 shadow-sm duration-200 ${
+            className={`flex flex-wrap items-start gap-2 rounded-2xl p-4 shadow-sm duration-200 animate-slide-up ${
                 overdue ? "border-2 border-danger" : "border border-border"
             } ${isDone ? "bg-surface-2" : "bg-surface"} ${selected ? "ring-2 ring-primary" : ""}`}
         >

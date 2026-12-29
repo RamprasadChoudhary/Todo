@@ -47,6 +47,19 @@ describe('Today page', () => {
     expect(screen.getByText('Nothing overdue.')).toBeInTheDocument()
   })
 
+  test('every row has the slide-in animation', () => {
+    const today = todayString()
+    seed([
+      { id: 1, todo: 'Late', dueDate: addDays(today, -1), Completed: false },
+      { id: 2, todo: 'Now', dueDate: today, Completed: false },
+    ])
+    render(<App />)
+
+    const rows = screen.getAllByRole('listitem')
+    expect(rows).toHaveLength(2)
+    rows.forEach((row) => expect(row).toHaveClass('animate-slide-up'))
+  })
+
   test('with nothing due shows the empty message and its button opens Tasks', async () => {
     seed([{ id: 1, todo: 'Someday', Completed: false }])
     const user = userEvent.setup()
