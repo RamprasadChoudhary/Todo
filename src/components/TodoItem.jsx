@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTodo } from "../context";
-import { isOverdue } from "../utils/task";
+import { isOverdue, newId, subtaskProgress } from "../utils/task";
 import TodoForm from "./TodoForm";
 
 const PRIORITY_STYLES = {
@@ -15,16 +15,32 @@ function formatDueDate(value) {
     return new Date(y, m - 1, d).toLocaleDateString()
 }
 
-function TodoItem({ todo }) {
+function TodoItem({ todo, selected = false, onSelect }) {
     const [isTodoEditable,setIsTodoEditable]=useState(false)
+    const [newSubtask, setNewSubtask] = useState("")
     const {updateTodo,deleteTodo,toggleComplete}  = useTodo()
     const isDone = Boolean(todo.Completed ?? todo.completed)
     const overdue = isOverdue(todo)
     const priority = PRIORITY_STYLES[todo.priority] ?? PRIORITY_STYLES.medium
     const tags = Array.isArray(todo.tags) ? todo.tags : []
+    const subtasks = Array.isArray(todo.subtasks) ? todo.subtasks : []
+    const progress = subtaskProgress({ subtasks })
 
     const toggleCompleted = () =>{
         toggleComplete(todo.id)
+    }
+
+    // Subtasks stay editable when the parent is done; only the edit button is locked.
+    const saveSubtasks = (next) => updateTodo(todo.id, { ...todo, subtasks: next })
+    const toggleSubtask = (id) =>
+        saveSubtasks(subtasks.map((s) => (s.id === id ? { ...s, done: !s.done } : s)))
+    const deleteSubtask = (id) => saveSubtasks(subtasks.filter((s) => s.id !== id))
+    const addSubtask = (e) => {
+        e.preventDefault()
+        const trimmed = newSubtask.trim()
+        if (!trimmed) return
+        saveSubtasks([...subtasks, { id: newId(), title: trimmed, done: false }])
+        setNewSubtask("")
     }
     return (
         <article
@@ -44,6 +60,15 @@ function TodoItem({ todo }) {
                 />
             ) : (
                 <>
+                    {onSelect && (
+                        <input
+                            type="checkbox"
+                            aria-label={`Select "${todo.todo}"`}
+                            className="cursor-pointer mt-2"
+                            checked={selected}
+                            onChange={() => onSelect(todo.id)}
+                        />
+                    )}
                     <input
                         type="checkbox"
                         aria-label="Mark complete"
@@ -53,6 +78,7 @@ function TodoItem({ todo }) {
                     />
                     <input
                         type="text"
+                        aria-label="Task title"
                         className={`flex-1 min-w-0 border outline-none bg-transparent rounded-lg py-1 border-transparent ${
                             isDone ? "line-through" : ""
                         }`}
@@ -96,6 +122,48 @@ function TodoItem({ todo }) {
                     {todo.notes && (
                         <p className="w-full whitespace-pre-wrap text-sm">{todo.notes}</p>
                     )}
+                    {subtasks.length > 0 && (
+                        <div className="w-full text-sm">
+                            <span>{`${progress.done} of ${progress.total} done`}</span>
+                            <ul aria-label="Subtasks" className="mt-1 flex flex-col gap-1">
+                                {subtasks.map((s) => (
+                                    <li key={s.id} className="flex items-center gap-2">
+                                        <input
+                                            type="checkbox"
+                                            aria-label={`Mark subtask "${s.title}" done`}
+                                            className="cursor-pointer"
+                                            checked={Boolean(s.done)}
+                                            onChange={() => toggleSubtask(s.id)}
+                                        />
+                                        <span className={`flex-1 min-w-0 ${s.done ? "line-through" : ""}`}>
+                                            {s.title}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            aria-label={`Delete subtask "${s.title}"`}
+                                            className="inline-flex w-6 h-6 rounded text-xs border border-black/10 justify-center items-center bg-gray-50 hover:bg-gray-100 shrink-0"
+                                            onClick={() => deleteSubtask(s.id)}
+                                        >
+                                            ✕
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+                    <form onSubmit={addSubtask} className="w-full flex gap-2 text-sm">
+                        <input
+                            type="text"
+                            aria-label="New subtask"
+                            placeholder="Add subtask"
+                            className="flex-1 min-w-0 border border-black/10 rounded-lg px-2 py-1 outline-none bg-white/40"
+                            value={newSubtask}
+                            onChange={(e) => setNewSubtask(e.target.value)}
+                        />
+                        <button type="submit" className="rounded-lg px-2 py-1 bg-gray-50 border border-black/10 hover:bg-gray-100 shrink-0">
+                            Add subtask
+                        </button>
+                    </form>
                 </>
             )}
         </article>

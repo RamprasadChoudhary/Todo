@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react'
+import { useState } from 'react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { TodoProvider } from '../context'
 import TodoItem from '../components/TodoItem'
@@ -221,5 +222,164 @@ describe('TodoItem', () => {
     const card = screen.getByRole('article')
     expect(card).not.toHaveClass('border-red-600')
     expect(card).toHaveClass('border-black/10')
+  })
+})
+
+// Renders with real state so subtask changes show up, while still recording updateTodo calls.
+function renderStateful(initial) {
+  const updateTodo = jest.fn()
+  function Harness() {
+    const [todo, setTodo] = useState(initial)
+    const update = (id, next) => {
+      updateTodo(id, next)
+      setTodo(next)
+    }
+    return (
+      <TodoProvider value={{ todos: [todo], updateTodo: update, deleteTodo: jest.fn(), toggleComplete: jest.fn() }}>
+        <TodoItem todo={todo} />
+      </TodoProvider>
+    )
+  }
+  render(<Harness />)
+  return { updateTodo }
+}
+
+describe('Subtasks', () => {
+  const base = {
+    id: 1,
+    todo: 'Buy milk',
+    notes: '',
+    dueDate: null,
+    priority: 'medium',
+    tags: [],
+    subtasks: [],
+    Completed: false,
+  }
+
+  test('adding, ticking and deleting a subtask updates progress and calls updateTodo with the full task', async () => {
+    const user = userEvent.setup()
+    const { updateTodo } = renderStateful(base)
+
+    await user.type(screen.getByLabelText('New subtask'), '  Get bag  ')
+    await user.click(screen.getByRole('button', { name: 'Add subtask' }))
+
+    expect(screen.getByText('0 of 1 done')).toBeInTheDocument()
+    expect(screen.getByLabelText('New subtask')).toHaveValue('')
+    expect(updateTodo).toHaveBeenLastCalledWith(1, {
+      ...base,
+      subtasks: [{ id: expect.any(String), title: 'Get bag', done: false }],
+    })
+    const list = screen.getByRole('list', { name: 'Subtasks' })
+    expect(within(list).getByText('Get bag')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('checkbox', { name: 'Mark subtask "Get bag" done' }))
+    expect(screen.getByText('1 of 1 done')).toBeInTheDocument()
+    expect(within(list).getByText('Get bag')).toHaveClass('line-through')
+    expect(updateTodo).toHaveBeenLastCalledWith(1, {
+      ...base,
+      subtasks: [{ id: expect.any(String), title: 'Get bag', done: true }],
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Delete subtask "Get bag"' }))
+    expect(updateTodo).toHaveBeenLastCalledWith(1, { ...base, subtasks: [] })
+    expect(screen.queryByText(/of \d+ done/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Subtasks' })).not.toBeInTheDocument()
+    expect(updateTodo).toHaveBeenCalledTimes(3)
+  })
+
+  test('Enter in the subtask input adds it', async () => {
+    const user = userEvent.setup()
+    renderStateful(base)
+    await user.type(screen.getByLabelText('New subtask'), 'One{Enter}')
+    expect(screen.getByText('0 of 1 done')).toBeInTheDocument()
+  })
+
+  test('shows progress for existing subtasks', () => {
+    renderItem({
+      ...base,
+      subtasks: [
+        { id: 'a', title: 'A', done: true },
+        { id: 'b', title: 'B', done: true },
+        { id: 'c', title: 'C', done: false },
+        { id: 'd', title: 'D', done: false },
+        { id: 'e', title: 'E', done: false },
+      ],
+    })
+    expect(screen.getByText('2 of 5 done')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Mark subtask "A" done' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Mark subtask "C" done' })).not.toBeChecked()
+  })
+
+  test.each([[''], ['   ']])('adding the blank title %p does nothing', async (text) => {
+    const user = userEvent.setup()
+    const { updateTodo } = renderItem(base)
+    if (text) await user.type(screen.getByLabelText('New subtask'), text)
+    await user.click(screen.getByRole('button', { name: 'Add subtask' }))
+    expect(updateTodo).not.toHaveBeenCalled()
+    expect(screen.queryByText(/of \d+ done/)).not.toBeInTheDocument()
+  })
+
+  test('a card with no subtasks (or no subtasks field) shows no progress text', () => {
+    renderItem({ id: 9, todo: 'Old task', Completed: false })
+    expect(screen.queryByText(/of \d+ done/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Subtasks' })).not.toBeInTheDocument()
+  })
+
+  test('subtasks can be changed when the parent is done', async () => {
+    const user = userEvent.setup()
+    const { updateTodo } = renderItem({
+      ...base,
+      Completed: true,
+      subtasks: [{ id: 'a', title: 'A', done: false }],
+    })
+    await user.click(screen.getByRole('checkbox', { name: 'Mark subtask "A" done' }))
+    expect(updateTodo).toHaveBeenCalledWith(1, {
+      ...base,
+      Completed: true,
+      subtasks: [{ id: 'a', title: 'A', done: true }],
+    })
+    expect(screen.getByRole('button', { name: EDIT })).toBeDisabled()
+  })
+
+  test('subtasks are hidden while editing', async () => {
+    const user = userEvent.setup()
+    renderItem({ ...base, subtasks: [{ id: 'a', title: 'A', done: false }] })
+    await user.click(screen.getByRole('button', { name: EDIT }))
+    expect(screen.queryByText('0 of 1 done')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('New subtask')).not.toBeInTheDocument()
+  })
+})
+
+describe('Selection', () => {
+  const base = { id: 1, todo: 'Buy milk', Completed: false }
+
+  function renderSelectable(selected) {
+    const onSelect = jest.fn()
+    render(
+      <TodoProvider value={{ todos: [base], updateTodo: jest.fn(), deleteTodo: jest.fn(), toggleComplete: jest.fn() }}>
+        <TodoItem todo={base} selected={selected} onSelect={onSelect} />
+      </TodoProvider>
+    )
+    return onSelect
+  }
+
+  test('without onSelect there is no select checkbox', () => {
+    renderItem(base)
+    expect(screen.queryByRole('checkbox', { name: 'Select "Buy milk"' })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1)
+  })
+
+  test('with onSelect, the checkbox reflects selected and calls onSelect with the id', async () => {
+    const user = userEvent.setup()
+    const onSelect = renderSelectable(true)
+    const box = screen.getByRole('checkbox', { name: 'Select "Buy milk"' })
+    expect(box).toBeChecked()
+    await user.click(box)
+    expect(onSelect).toHaveBeenCalledWith(1)
+  })
+
+  test('unselected checkbox is unticked', () => {
+    renderSelectable(false)
+    expect(screen.getByRole('checkbox', { name: 'Select "Buy milk"' })).not.toBeChecked()
   })
 })
