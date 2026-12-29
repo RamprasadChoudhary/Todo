@@ -1,10 +1,15 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTodo } from "../context";
 import { DEFAULT_PRIORITY, REPEATS, formatTags, repeatFields } from "../utils/task";
 import { fieldErrors, taskFormSchema } from "../utils/taskSchema";
 import Button from "./ui/Button";
 import FieldError from "./ui/FieldError";
 import { fieldClass, labelClass } from "./ui/styles";
+
+// Limits typing only. Saved or imported titles may be longer.
+const TITLE_MAX_LENGTH = 100
+const TITLE_HINT_BELOW = 20
+const ANNOUNCE_DELAY_MS = 1000
 
 // Used for adding (no props) and for editing (initialTask + onSubmit).
 function TodoForm({ initialTask, onSubmit, onCancel, submitLabel = "Add" }) {
@@ -20,6 +25,22 @@ function TodoForm({ initialTask, onSubmit, onCancel, submitLabel = "Add" }) {
     // Messages by field: todo, dueDate, priority, repeat, tags, notes.
     const [errors, setErrors] = useState({})
     const dueRef = useRef(null)
+
+    const titleLeft = Math.max(0, TITLE_MAX_LENGTH - title.length)
+    const titleHint = titleLeft < TITLE_HINT_BELOW
+        ? `${titleLeft} ${titleLeft === 1 ? "character" : "characters"} left`
+        : ""
+    const [announcedHint, setAnnouncedHint] = useState("")
+
+    // Screen readers hear the number only after a pause, not on every key press.
+    useEffect(() => {
+        if (!titleHint) {
+            setAnnouncedHint("")
+            return
+        }
+        const timer = setTimeout(() => setAnnouncedHint(titleHint), ANNOUNCE_DELAY_MS)
+        return () => clearTimeout(timer)
+    }, [titleHint])
 
     const baseId = useId()
     const ids = {
@@ -102,6 +123,7 @@ function TodoForm({ initialTask, onSubmit, onCancel, submitLabel = "Add" }) {
                         placeholder="Write Todo..."
                         className={fieldClass}
                         value={title}
+                        maxLength={TITLE_MAX_LENGTH}
                         aria-invalid={Boolean(errors.todo)}
                         aria-describedby={errors.todo ? ids.titleError : undefined}
                         onChange={(e) => {
@@ -120,6 +142,10 @@ function TodoForm({ initialTask, onSubmit, onCancel, submitLabel = "Add" }) {
                         )}
                     </div>
                 </div>
+                {titleHint && (
+                    <p aria-hidden="true" className="text-sm text-muted mt-1 text-left">{titleHint}</p>
+                )}
+                <span aria-live="polite" className="sr-only">{announcedHint}</span>
                 <FieldError id={ids.titleError} message={errors.todo} />
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
