@@ -18,4 +18,10 @@ module.exports = {
       { allowConstantExport: true },
     ],
   },
+  overrides: [
+    {
+      files: ['src/__tests__/**/*.{js,jsx}'],
+      env: { jest: true },
+    },
+  ],
 }
