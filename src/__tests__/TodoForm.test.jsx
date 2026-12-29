@@ -197,6 +197,35 @@ describe('TodoForm', () => {
     expect(addTodo).toHaveBeenCalledWith(expect.objectContaining({ dueDate: '2030-04-05', repeat: 'weekly' }))
   })
 
+  // The value is empty both before and after clearing, so no change event reaches the form.
+  test.each([
+    ['key up', (due) => fireEvent.keyUp(due, { key: 'Backspace' })],
+    ['blur', (due) => fireEvent.blur(due)],
+    ['input', (due) => fireEvent.input(due)],
+  ])('clearing a rejected half-typed due date removes the message on %s', async (_label, fire) => {
+    const user = userEvent.setup()
+    const { addTodo, input, button } = renderForm()
+    const due = screen.getByLabelText('Due date')
+    await user.type(input, 'Plan trip')
+    simulateHalfTypedDate()
+    await user.click(button)
+    expect(screen.getByRole('alert')).toHaveTextContent(DATE_ERROR)
+
+    // Still half-typed: the message stays.
+    fire(due)
+    expect(screen.getByRole('alert')).toHaveTextContent(DATE_ERROR)
+    expect(due).toHaveAttribute('aria-invalid', 'true')
+
+    simulateHalfTypedDate(false)
+    fire(due)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(due).toHaveAttribute('aria-invalid', 'false')
+    expect(due).not.toHaveAttribute('aria-describedby')
+
+    await user.click(button)
+    expect(addTodo).toHaveBeenCalledWith({ todo: 'Plan trip', ...DEFAULTS, Completed: false })
+  })
+
   test('two wrong fields show two linked messages; fixing one leaves the other', async () => {
     const user = userEvent.setup()
     const { addTodo, input, button } = renderForm()

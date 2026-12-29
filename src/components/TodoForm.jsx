@@ -45,6 +45,13 @@ function TodoForm({ initialTask, onSubmit, onCancel, submitLabel = "Add" }) {
             return next
         })
 
+    // A half-typed date already has an empty value, so emptying it does not fire onChange.
+    // Chrome may not fire an input event either, so this also runs on key up and blur.
+    const clearErrorIfDateEmptied = (e) => {
+        const { value, validity } = e.currentTarget
+        if (value === "" && !validity.badInput) clearError("dueDate")
+    }
+
     const submit = (e) => {
         e.preventDefault()
 
@@ -130,6 +137,9 @@ function TodoForm({ initialTask, onSubmit, onCancel, submitLabel = "Add" }) {
                             setDueDate(e.target.value)
                             clearError("dueDate")
                         }}
+                        onInput={clearErrorIfDateEmptied}
+                        onKeyUp={clearErrorIfDateEmptied}
+                        onBlur={clearErrorIfDateEmptied}
                     />
                     <FieldError id={ids.dueError} message={errors.dueDate} />
                 </div>
