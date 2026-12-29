@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { TodoProvider } from '../context'
 import TodoForm from '../components/TodoForm'
@@ -7,13 +7,14 @@ const DEFAULTS = { notes: '', dueDate: null, priority: 'medium', tags: [] }
 
 function renderForm(props = {}) {
   const addTodo = jest.fn()
-  render(
+  const { container } = render(
     <TodoProvider value={{ todos: [], addTodo }}>
       <TodoForm {...props} />
     </TodoProvider>
   )
   return {
     addTodo,
+    container,
     input: screen.getByPlaceholderText('Write Todo...'),
     button: screen.getByRole('button', { name: props.submitLabel ?? 'Add' }),
   }
@@ -282,5 +283,129 @@ describe('TodoForm', () => {
     const titles = screen.getAllByLabelText('Title')
     expect(titles).toHaveLength(2)
     expect(titles[0].id).not.toBe(titles[1].id)
+  })
+})
+
+describe('TodoForm title characters left', () => {
+  const LIMIT = 100
+  const setTitle = (input, length) =>
+    fireEvent.change(input, { target: { value: 'x'.repeat(length) } })
+  // The live region can hold the same text, so only look at the visible note.
+  const queryNote = () => screen.queryByText(/characters? left$/, { selector: 'p' })
+  const editProps = (length, onSubmit = jest.fn()) => ({
+    initialTask: { id: 1, todo: 'x'.repeat(length), Completed: false },
+    onSubmit,
+    submitLabel: 'Save',
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  test('the note shows only when fewer than 20 characters are left', () => {
+    const { input } = renderForm()
+    expect(queryNote()).not.toBeInTheDocument()
+
+    setTitle(input, 80)
+    expect(queryNote()).not.toBeInTheDocument()
+
+    setTitle(input, 81)
+    expect(queryNote()).toHaveTextContent(/^19 characters left$/)
+
+    setTitle(input, 80)
+    expect(queryNote()).not.toBeInTheDocument()
+  })
+
+  test.each([
+    [12, '12 characters left'],
+    [1, '1 character left'],
+    [0, '0 characters left'],
+  ])('with %i left the note reads "%s"', (left, text) => {
+    const { input } = renderForm()
+    setTitle(input, LIMIT - left)
+    expect(screen.getByText(text, { selector: 'p' })).toBeInTheDocument()
+  })
+
+  test('the note disappears after a task is added', () => {
+    const { addTodo, input, button } = renderForm()
+    setTitle(input, 90)
+    expect(queryNote()).toBeInTheDocument()
+
+    fireEvent.click(button)
+
+    expect(addTodo).toHaveBeenCalledTimes(1)
+    expect(queryNote()).not.toBeInTheDocument()
+  })
+
+  test('typing stops at 100 characters and the full title can be saved', async () => {
+    const user = userEvent.setup()
+    const { addTodo, input, button } = renderForm()
+    setTitle(input, 99)
+
+    await user.type(input, 'ab')
+    expect(input.value).toHaveLength(LIMIT)
+    expect(input).toHaveValue(`${'x'.repeat(99)}a`)
+
+    await user.click(button)
+    expect(addTodo).toHaveBeenCalledWith(expect.objectContaining({ todo: `${'x'.repeat(99)}a` }))
+  })
+
+  test('editing a task with an 88-character title shows the note at once', () => {
+    renderForm(editProps(88))
+    expect(queryNote()).toHaveTextContent(/^12 characters left$/)
+  })
+
+  test('editing a saved title over the limit shows 0 left and saves it unchanged', async () => {
+    const user = userEvent.setup()
+    const onSubmit = jest.fn()
+    const { input, button } = renderForm(editProps(105, onSubmit))
+    expect(queryNote()).toHaveTextContent(/^0 characters left$/)
+    expect(input).toHaveValue('x'.repeat(105))
+
+    await user.click(button)
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ todo: 'x'.repeat(105) }))
+  })
+
+  test('only the latest number is announced, one second after the last change', () => {
+    jest.useFakeTimers()
+    const { container, input } = renderForm()
+    const live = container.querySelector('[aria-live="polite"]')
+    const advance = (ms) => act(() => { jest.advanceTimersByTime(ms) })
+    expect(live).toBeEmptyDOMElement()
+
+    for (const length of [85, 86, 87]) {
+      setTitle(input, length)
+      advance(600)
+      expect(live).toBeEmptyDOMElement()
+    }
+    setTitle(input, 88)
+    advance(999)
+    expect(live).toBeEmptyDOMElement()
+
+    advance(1)
+    expect(live).toHaveTextContent(/^12 characters left$/)
+
+    setTitle(input, 80)
+    expect(live).toBeEmptyDOMElement()
+  })
+
+  test('hiding the note before the pause ends announces nothing', () => {
+    jest.useFakeTimers()
+    const { container, input } = renderForm()
+    setTitle(input, 90)
+    setTitle(input, 50)
+    act(() => { jest.advanceTimersByTime(5000) })
+    expect(container.querySelector('[aria-live="polite"]')).toBeEmptyDOMElement()
+  })
+
+  test('a title of 90 spaces is still rejected and the note stays', () => {
+    const { addTodo, input, button } = renderForm()
+    fireEvent.change(input, { target: { value: ' '.repeat(90) } })
+
+    fireEvent.click(button)
+
+    expect(addTodo).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('Title is required.')
+    expect(queryNote()).toHaveTextContent(/^10 characters left$/)
   })
 })
