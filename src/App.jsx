@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { TodoProvider } from './context'
 import TodoForm from './components/TodoForm'
 import TodoItem from './components/TodoItem'
 import HistoryList from './components/HistoryList'
+import UndoToast from './components/UndoToast'
+import { loadTodos } from './utils/task'
 
 const HISTORY_KEY = 'todoHistory'
 const HISTORY_LIMIT = 100
+const UNDO_MS = 5000
 
 function loadHistory() {
   try {
@@ -22,9 +25,13 @@ const TABS = [
 ]
 
 function App() {
-  const [todos,setTodos] = useState([])
+  // Old tasks are normalized on load (medium priority, no due date) and
+  // malformed storage loads an empty list instead of crashing.
+  const [todos,setTodos] = useState(loadTodos)
   const [history, setHistory] = useState(loadHistory)
   const [view, setView] = useState('todos')
+  const [lastDeleted, setLastDeleted] = useState(null)
+  const undoTimer = useRef(null)
 
   // Entries are built outside the state updater so StrictMode's
   // double-invoked updaters can never create duplicate entries.
@@ -37,6 +44,7 @@ function App() {
       at: Date.now(),
     }
     setHistory((prev) => [entry, ...prev].slice(0, HISTORY_LIMIT))
+    return entry.id
   }
 
   const clearHistory = () => setHistory([])
@@ -49,10 +57,31 @@ function App() {
     === id ? todo : prevTodo)))
   }
 
+  // Side effects (history entry, timer) stay outside the state updaters,
+  // for the same StrictMode reason as logEvent.
   const deleteTodo = (id) => {
-    const item = todos.find((todo) => todo.id === id)
-    if (item) logEvent('deleted', item)
+    const index = todos.findIndex((todo) => todo.id === id)
+    if (index === -1) return
+    const item = todos[index]
+    const historyId = logEvent('deleted', item)
     setTodos((prev) => prev.filter((todo) => todo.id !== id))
+    // Only the most recent delete can be undone; an earlier one becomes final.
+    clearTimeout(undoTimer.current)
+    setLastDeleted({ todo: item, index, historyId })
+    undoTimer.current = setTimeout(() => setLastDeleted(null), UNDO_MS)
+  }
+
+  const undoDelete = () => {
+    if (!lastDeleted) return
+    const { todo, index, historyId } = lastDeleted
+    clearTimeout(undoTimer.current)
+    setTodos((prev) => {
+      if (prev.some((t) => t.id === todo.id)) return prev
+      const at = Math.min(index, prev.length)
+      return [...prev.slice(0, at), todo, ...prev.slice(at)]
+    })
+    setHistory((prev) => prev.filter((e) => e.id !== historyId))
+    setLastDeleted(null)
   }
 
   const toggleComplete = (id) =>{
@@ -69,13 +98,7 @@ function App() {
     }))
   }
 
-  useEffect(() => {
-    const todos = JSON.parse(localStorage.getItem("todos"))
-
-    if(todos && todos.length>0){
-      setTodos(todos)
-    }
-  },[])
+  useEffect(() => () => clearTimeout(undoTimer.current), [])
   useEffect(() => {
     localStorage.setItem("todos",JSON.stringify(todos))
   },[todos])
@@ -83,6 +106,8 @@ function App() {
     localStorage.setItem(HISTORY_KEY, JSON.stringify(history))
   }, [history])
 
+
+  const openCount = todos.filter((t) => !t.Completed).length
 
   return (
     <TodoProvider value={{todos,addTodo,updateTodo,
@@ -115,15 +140,23 @@ function App() {
                         {todos.length === 0 ? (
                           <p className="text-center text-white/80">No todos yet</p>
                         ) : (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                              {todos.map((todo) => (
-                                <TodoItem key={todo.id} todo={todo}/>
-                              ))}
-                          </div>
+                          <>
+                            <p aria-live="polite" className="text-center mb-4">
+                              {openCount} {openCount === 1 ? 'task' : 'tasks'} left
+                            </p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                                {todos.map((todo) => (
+                                  <TodoItem key={todo.id} todo={todo}/>
+                                ))}
+                            </div>
+                          </>
                         )}
                       </>
                     ) : (
                       <HistoryList history={history} onClear={clearHistory}/>
+                    )}
+                    {lastDeleted && (
+                      <UndoToast title={lastDeleted.todo.todo} onUndo={undoDelete}/>
                     )}
                 </div>
             </div>
