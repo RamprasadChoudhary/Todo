@@ -43,15 +43,74 @@ describe('parseImport rejects broken files', () => {
     ['task 3 with a spaces-only title', '[{"todo":"A"},{"todo":"B"},{"todo":"   "}]', 'Task 3 has no title.'],
     ['a non-object item', '[{"todo":"A"},"B"]', 'Task 2 has no title.'],
     ['an array item', '[[1]]', 'Task 1 has no title.'],
+    ['a null title', '[{"todo":null}]', 'Task 1 has no title.'],
+    ['a number as title', '[{"todo":5}]', 'Task 1: Title must be text.'],
+    ['an unknown priority', '[{"id":1,"todo":"A","priority":"bogus"}]', 'Task 1 "A": Priority must be low, medium or high.'],
+    ['an impossible date', '[{"todo":"A","dueDate":"2025-02-31"}]', 'Task 1 "A": Due date must be a real date written as YYYY-MM-DD.'],
+    ['a subtask without a title', '[{"todo":"A","subtasks":[{"done":true}]}]', 'Task 1 "A": Subtasks must each have a title.'],
+    ['a blank title and a wrong priority', '[{"todo":" ","priority":"x"}]', 'Task 1 has no title.\nTask 1: Priority must be low, medium or high.'],
   ])('%s', (_label, text, error) => {
     expect(parseImport(text)).toEqual({ ok: false, error })
+  })
+
+  test('several wrong fields across tasks give one message each, in file order', () => {
+    const list = [
+      { todo: ' Buy milk ', priority: 'x', dueDate: 'soon' },
+      { todo: 'Fine' },
+      { todo: 'C', tags: [1, 2], subtasks: [{}, {}] },
+      'D',
+    ]
+    expect(parseImport(JSON.stringify(list))).toEqual({
+      ok: false,
+      error: [
+        'Task 1 "Buy milk": Due date must be a real date written as YYYY-MM-DD.',
+        'Task 1 "Buy milk": Priority must be low, medium or high.',
+        'Task 3 "C": Tags must be a list of text values.',
+        'Task 3 "C": Subtasks must each have a title.',
+        'Task 4 has no title.',
+      ].join('\n'),
+    })
+  })
+
+  test.each([
+    [10, []],
+    [11, ['And 1 more problem.']],
+    [12, ['And 2 more problems.']],
+  ])('%i problems list the first 10 and count the rest', (count, lastLine) => {
+    const list = Array.from({ length: count }, () => ({ todo: 'A', priority: 'x' }))
+    const shown = Array.from({ length: 10 }, (_, i) => `Task ${i + 1} "A": Priority must be low, medium or high.`)
+    expect(parseImport(JSON.stringify(list))).toEqual({ ok: false, error: [...shown, ...lastLine].join('\n') })
+  })
+
+  test.each([
+    ['40 characters is shown in full', 'x'.repeat(40), 'x'.repeat(40)],
+    ['41 characters is shortened', 'x'.repeat(41), `${'x'.repeat(40)}…`],
+  ])('a title of %s', (_label, todo, shown) => {
+    expect(parseImport(JSON.stringify([{ todo, notes: 1 }]))).toEqual({
+      ok: false,
+      error: `Task 1 "${shown}": Notes must be text.`,
+    })
   })
 })
 
 describe('parseImport accepts good files', () => {
   test('a plain array is accepted and normalized', () => {
-    const result = parseImport('[{"id":1,"todo":"A","priority":"bogus"}]')
+    const result = parseImport('[{"id":1,"todo":"A"}]')
     expect(result).toEqual({ ok: true, todos: [task(1, 'A')] })
+  })
+
+  test('null or empty optional fields get their defaults', () => {
+    const item = { id: 1, todo: 'A', notes: null, dueDate: '', priority: null, repeat: null, tags: null, subtasks: null, Completed: null }
+    expect(parseImport(JSON.stringify([item]))).toEqual({
+      ok: true,
+      todos: [{ id: 1, todo: 'A', notes: '', dueDate: null, priority: 'medium', tags: [], subtasks: [], Completed: false }],
+    })
+  })
+
+  test('extra fields and the older completed field are accepted', () => {
+    const result = parseImport('[{"id":1,"todo":"A","completed":true,"extra":{"x":1}}]')
+    expect(result.ok).toBe(true)
+    expect(result.todos[0]).toMatchObject({ Completed: true, extra: { x: 1 } })
   })
 
   test('duplicate or missing ids get new ones', () => {
