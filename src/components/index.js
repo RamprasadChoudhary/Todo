@@ -1,4 +1,5 @@
 import TodoForm from "./TodoForm";
 import TodoItem from "./TodoItem";
+import HistoryList from "./HistoryList";
 
-export {TodoForm,TodoItem}
+export {TodoForm,TodoItem,HistoryList}
