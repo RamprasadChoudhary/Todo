@@ -3,9 +3,11 @@ import userEvent from '@testing-library/user-event'
 import App from '../App'
 import { todayString } from '../utils/task'
 
-// Button labels copied exactly from TodoItem.jsx.
-const EDIT = '\u270F\uFE0F' // ✏️
-const DELETE = '\u274C' // ❌
+// Button labels from TodoItem.jsx: `Edit "X"`, `Delete "X"` and `Mark "X" complete`.
+// Every use is scoped to one card, so any title matches.
+const EDIT = /^Edit ".*"$/
+const DELETE = /^Delete ".*"$/
+const COMPLETE = /^Mark ".*" complete$/
 
 // Fields every saved task has after this change, for old or title-only tasks.
 const DEFAULTS = { notes: '', dueDate: null, priority: 'medium', tags: [], subtasks: [] }
@@ -19,6 +21,7 @@ const addInput = () => screen.getAllByPlaceholderText('Write Todo...')[0]
 
 beforeEach(() => {
   localStorage.clear()
+  window.location.hash = '#/tasks'
 })
 
 afterEach(() => {
@@ -30,7 +33,7 @@ describe('App', () => {
     render(<App />)
 
     expect(
-      screen.getByRole('heading', { name: 'Manage Your Todos' })
+      screen.getByRole('heading', { level: 1, name: 'Tasks' })
     ).toBeInTheDocument()
     expect(screen.queryAllByRole('checkbox')).toHaveLength(0)
   })
@@ -223,12 +226,12 @@ describe('App', () => {
     const user = userEvent.setup()
     render(<App />)
 
-    const checkbox = itemFor('Alpha').getByRole('checkbox', { name: 'Mark complete' })
+    const checkbox = itemFor('Alpha').getByRole('checkbox', { name: COMPLETE })
     expect(screen.getByText('2 tasks left')).toBeInTheDocument()
 
     await user.click(checkbox)
     expect(saved()).toEqual([
-      { id: 1, todo: 'Alpha', ...DEFAULTS, Completed: true },
+      { id: 1, todo: 'Alpha', ...DEFAULTS, Completed: true, completedAt: expect.any(Number) },
       { id: 2, todo: 'Beta', ...DEFAULTS, Completed: false },
     ])
     expect(screen.getByText('1 task left')).toBeInTheDocument()
@@ -279,7 +282,7 @@ describe('App', () => {
     seed([{ id: 1, todo: 'Finished', Completed: true }])
     render(<App />)
 
-    expect(itemFor('Finished').getByRole('checkbox', { name: 'Mark complete' })).toBeChecked()
+    expect(itemFor('Finished').getByRole('checkbox', { name: COMPLETE })).toBeChecked()
   })
 
   test('with no todos, shows "No todos yet" and no counter', () => {
@@ -338,7 +341,7 @@ describe('Old and malformed saved data', () => {
     ])
     expect(itemFor('Old one').getByText('Medium')).toBeInTheDocument()
     expect(itemFor('Old one').queryByText(/^Due /)).not.toBeInTheDocument()
-    expect(itemFor('Old two').getByRole('checkbox', { name: 'Mark complete' })).toBeChecked()
+    expect(itemFor('Old two').getByRole('checkbox', { name: COMPLETE })).toBeChecked()
   })
 
   test('old tasks can be edited, completed and deleted', async () => {
@@ -355,8 +358,8 @@ describe('Old and malformed saved data', () => {
     await user.click(one.getByRole('button', { name: 'Save' }))
     expect(saved()[0]).toEqual({ id: 1, todo: 'Old one', ...DEFAULTS, priority: 'high', Completed: false })
 
-    await user.click(itemFor('Old two').getByRole('checkbox', { name: 'Mark complete' }))
-    expect(saved()[1]).toEqual({ id: 2, todo: 'Old two', ...DEFAULTS, Completed: true })
+    await user.click(itemFor('Old two').getByRole('checkbox', { name: COMPLETE }))
+    expect(saved()[1]).toEqual({ id: 2, todo: 'Old two', ...DEFAULTS, Completed: true, completedAt: expect.any(Number) })
 
     await user.click(itemFor('Old two').getByRole('button', { name: DELETE }))
     expect(saved().map((t) => t.id)).toEqual([1])
@@ -420,7 +423,7 @@ describe('Undo delete', () => {
     expect(saved()[1]).toEqual({ id: 2, todo: 'Beta', ...DEFAULTS, Completed: false })
     expect(JSON.parse(localStorage.getItem('todoHistory'))).toEqual([])
 
-    await user.click(screen.getByRole('button', { name: 'History' }))
+    await user.click(screen.getByRole('link', { name: 'History' }))
     expect(screen.getByText('No history yet')).toBeInTheDocument()
   })
 
@@ -429,11 +432,11 @@ describe('Undo delete', () => {
     render(<App />)
 
     await user.click(itemFor('Alpha').getByRole('button', { name: DELETE }))
-    await user.click(screen.getByRole('button', { name: 'History' }))
+    await user.click(screen.getByRole('link', { name: 'History' }))
     expect(screen.getByRole('status')).toHaveTextContent('Deleted "Alpha"')
 
     await user.click(screen.getByRole('button', { name: 'Undo' }))
-    await user.click(screen.getByRole('button', { name: 'Todos' }))
+    await user.click(screen.getByRole('link', { name: 'Tasks' }))
     expect(cardTitles()).toEqual(['Alpha', 'Beta', 'Gamma'])
   })
 
@@ -454,7 +457,7 @@ describe('Undo delete', () => {
     render(<App />)
     expect(screen.queryByDisplayValue('Beta')).not.toBeInTheDocument()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'History' }))
+    await user.click(screen.getByRole('link', { name: 'History' }))
     expect(screen.getByText('Deleted')).toBeInTheDocument()
   })
 
@@ -484,19 +487,19 @@ describe('Undo delete', () => {
 })
 
 const savedHistory = () => JSON.parse(localStorage.getItem('todoHistory'))
-const tab = (name) => screen.getByRole('button', { name })
+const tab = (name) => screen.getByRole('link', { name })
 const historyBoxes = () => screen.queryAllByRole('listitem')
 
 describe('History', () => {
-  test('Todos tab is active by default and History starts empty', async () => {
+  test('Tasks page is current and History starts empty', async () => {
     const user = userEvent.setup()
     render(<App />)
 
-    expect(tab('Todos')).toHaveAttribute('aria-pressed', 'true')
-    expect(tab('History')).toHaveAttribute('aria-pressed', 'false')
+    expect(tab('Tasks')).toHaveAttribute('aria-current', 'page')
+    expect(tab('History')).not.toHaveAttribute('aria-current')
 
     await user.click(tab('History'))
-    expect(tab('History')).toHaveAttribute('aria-pressed', 'true')
+    expect(tab('History')).toHaveAttribute('aria-current', 'page')
     expect(screen.getByText('No history yet')).toBeInTheDocument()
     expect(screen.queryByPlaceholderText('Write Todo...')).not.toBeInTheDocument()
   })
@@ -522,7 +525,7 @@ describe('History', () => {
     const user = userEvent.setup()
     render(<App />)
 
-    const checkbox = itemFor('Alpha').getByRole('checkbox', { name: 'Mark complete' })
+    const checkbox = itemFor('Alpha').getByRole('checkbox', { name: COMPLETE })
     await user.click(checkbox)
     expect(checkbox).toBeChecked()
     expect(savedHistory()).toHaveLength(1)
@@ -548,8 +551,8 @@ describe('History', () => {
     const user = userEvent.setup()
     render(<App />)
 
-    await user.click(itemFor('Old').getByRole('checkbox', { name: 'Mark complete' }))
-    expect(saved()).toEqual([{ id: 1, todo: 'Old', ...DEFAULTS, Completed: true }])
+    await user.click(itemFor('Old').getByRole('checkbox', { name: COMPLETE }))
+    expect(saved()).toEqual([{ id: 1, todo: 'Old', ...DEFAULTS, Completed: true, completedAt: expect.any(Number) }])
   })
 
   test('deleting logs Deleted, the box stays after the todo is gone, newest first', async () => {
@@ -562,7 +565,7 @@ describe('History', () => {
     const user = userEvent.setup()
     render(<App />)
 
-    await user.click(itemFor('Alpha').getByRole('checkbox', { name: 'Mark complete' }))
+    await user.click(itemFor('Alpha').getByRole('checkbox', { name: COMPLETE }))
     await user.click(itemFor('Beta').getByRole('button', { name: DELETE }))
     expect(screen.queryByDisplayValue('Beta')).not.toBeInTheDocument()
 
@@ -619,7 +622,7 @@ describe('History', () => {
     const user = userEvent.setup()
     render(<App />)
 
-    await user.click(itemFor('Alpha').getByRole('checkbox', { name: 'Mark complete' }))
+    await user.click(itemFor('Alpha').getByRole('checkbox', { name: COMPLETE }))
 
     const stored = savedHistory()
     expect(stored).toHaveLength(100)
@@ -633,7 +636,7 @@ describe('History', () => {
     const user = userEvent.setup()
     render(<App />)
 
-    await user.click(itemFor('Alpha').getByRole('checkbox', { name: 'Mark complete' }))
+    await user.click(itemFor('Alpha').getByRole('checkbox', { name: COMPLETE }))
     await user.click(tab('History'))
     expect(historyBoxes()).toHaveLength(1)
 
@@ -926,7 +929,7 @@ describe('Bulk actions', () => {
 
     await user.click(selectBox('Old'))
     await user.click(screen.getByRole('button', { name: 'Complete selected' }))
-    expect(saved()).toEqual([{ id: 1, todo: 'Old', ...DEFAULTS, Completed: true }])
+    expect(saved()).toEqual([{ id: 1, todo: 'Old', ...DEFAULTS, Completed: true, completedAt: expect.any(Number) }])
   })
 
   test('deleting 3 asks first; Cancel changes nothing, OK removes all three with no Undo', async () => {

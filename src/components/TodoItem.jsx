@@ -1,19 +1,17 @@
 import { useState } from "react";
 import { useTodo } from "../context";
 import { isOverdue, newId, subtaskProgress } from "../utils/task";
+import { formatDisplayDate } from "../utils/dates";
 import TodoForm from "./TodoForm";
+import Badge from "./ui/Badge";
+import Button from "./ui/Button";
+import IconButton from "./ui/IconButton";
+import Icon from "./ui/Icons";
+import { checkboxClass, fieldClass } from "./ui/styles";
 
-const PRIORITY_STYLES = {
-    low: { label: "Low", className: "bg-gray-200 text-gray-800" },
-    medium: { label: "Medium", className: "bg-amber-200 text-amber-900" },
-    high: { label: "High", className: "bg-red-200 text-red-900" },
-};
-
-// Parse 'YYYY-MM-DD' by hand so the local date does not shift (new Date(str) is UTC).
-function formatDueDate(value) {
-    const [y, m, d] = value.split("-").map(Number)
-    return new Date(y, m - 1, d).toLocaleDateString()
-}
+// Same labels as TaskRow.jsx.
+const PRIORITY_LABELS = { low: "Low", medium: "Medium", high: "High" };
+const REPEAT_LABELS = { daily: "Repeats daily", weekly: "Repeats weekly", monthly: "Repeats monthly" };
 
 function TodoItem({ todo, selected = false, onSelect }) {
     const [isTodoEditable,setIsTodoEditable]=useState(false)
@@ -21,7 +19,7 @@ function TodoItem({ todo, selected = false, onSelect }) {
     const {updateTodo,deleteTodo,toggleComplete}  = useTodo()
     const isDone = Boolean(todo.Completed ?? todo.completed)
     const overdue = isOverdue(todo)
-    const priority = PRIORITY_STYLES[todo.priority] ?? PRIORITY_STYLES.medium
+    const priority = PRIORITY_LABELS[todo.priority] ? todo.priority : "medium"
     const tags = Array.isArray(todo.tags) ? todo.tags : []
     const subtasks = Array.isArray(todo.subtasks) ? todo.subtasks : []
     const progress = subtaskProgress({ subtasks })
@@ -44,9 +42,9 @@ function TodoItem({ todo, selected = false, onSelect }) {
     }
     return (
         <article
-            className={`flex flex-wrap items-start gap-2 p-4 min-h-[7rem] rounded-xl shadow-md duration-300 text-black ${
-                overdue ? "border-2 border-red-600" : "border border-black/10"
-            } ${isDone ? "bg-[#c6e9a7]" : "bg-[#ccbed7]"}`}
+            className={`flex flex-wrap items-start gap-2 rounded-2xl p-4 shadow-sm duration-200 ${
+                overdue ? "border-2 border-danger" : "border border-border"
+            } ${isDone ? "bg-surface-2" : "bg-surface"} ${selected ? "ring-2 ring-primary" : ""}`}
         >
             {isTodoEditable ? (
                 <TodoForm
@@ -60,92 +58,93 @@ function TodoItem({ todo, selected = false, onSelect }) {
                 />
             ) : (
                 <>
-                    {onSelect && (
+                    <div className="flex w-full items-center gap-2">
+                        {onSelect && (
+                            <input
+                                type="checkbox"
+                                aria-label={`Select "${todo.todo}"`}
+                                className="h-4 w-4 shrink-0 cursor-pointer accent-primary"
+                                checked={selected}
+                                onChange={() => onSelect(todo.id)}
+                            />
+                        )}
                         <input
                             type="checkbox"
-                            aria-label={`Select "${todo.todo}"`}
-                            className="cursor-pointer mt-2"
-                            checked={selected}
-                            onChange={() => onSelect(todo.id)}
+                            aria-label={`Mark "${todo.todo}" complete`}
+                            className={checkboxClass}
+                            checked={isDone}
+                            onChange={toggleCompleted}
                         />
-                    )}
-                    <input
-                        type="checkbox"
-                        aria-label="Mark complete"
-                        className="cursor-pointer mt-2"
-                        checked={isDone}
-                        onChange={toggleCompleted}
-                    />
-                    <input
-                        type="text"
-                        aria-label="Task title"
-                        className={`flex-1 min-w-0 border outline-none bg-transparent rounded-lg py-1 border-transparent ${
-                            isDone ? "line-through" : ""
-                        }`}
-                        value={todo.todo}
-                        readOnly
-                    />
-                    {/* Edit Button */}
-                    <button
-                        className="ml-auto inline-flex w-8 h-8 rounded-lg text-sm border border-black/10 justify-center items-center bg-gray-50 hover:bg-gray-100 shrink-0 disabled:opacity-50"
-                        onClick={() => {
-                            if (isDone) return;
-                            setIsTodoEditable(true);
-                        }}
-                        disabled={isDone}
-                    >
-                        ✏️
-                    </button>
-                    {/* Delete Todo Button */}
-                    <button
-                        className="inline-flex w-8 h-8 rounded-lg text-sm border border-black/10 justify-center items-center bg-gray-50 hover:bg-gray-100 shrink-0"
-                        onClick={() => deleteTodo(todo.id)}
-                    >
-                        ❌
-                    </button>
+                        <input
+                            type="text"
+                            aria-label="Task title"
+                            className={`flex-1 min-w-0 rounded-lg border border-transparent bg-transparent py-1 font-medium outline-none ${
+                                isDone ? "line-through text-muted" : "text-text"
+                            }`}
+                            value={todo.todo}
+                            readOnly
+                        />
+                        <IconButton
+                            label={`Edit "${todo.todo}"`}
+                            icon="pencil"
+                            onClick={() => {
+                                if (isDone) return;
+                                setIsTodoEditable(true);
+                            }}
+                            disabled={isDone}
+                        />
+                        <IconButton
+                            label={`Delete "${todo.todo}"`}
+                            icon="trash"
+                            tone="danger"
+                            onClick={() => deleteTodo(todo.id)}
+                        />
+                    </div>
                     <div className="w-full flex flex-wrap items-center gap-2 text-sm">
-                        <span className={`rounded px-2 py-0.5 ${priority.className}`}>
-                            {priority.label}
-                        </span>
+                        <Badge tone={priority}>{PRIORITY_LABELS[priority]}</Badge>
                         {todo.dueDate && (
-                            <span>Due {formatDueDate(todo.dueDate)}</span>
+                            <span className={overdue ? "font-medium text-danger" : "text-muted"}>
+                                Due {formatDisplayDate(todo.dueDate)}
+                            </span>
                         )}
-                        {overdue && (
-                            <span className="rounded px-2 py-0.5 bg-red-600 text-white">Overdue</span>
+                        {overdue && <Badge tone="danger">Overdue</Badge>}
+                        {REPEAT_LABELS[todo.repeat] && (
+                            <Badge tone="info">
+                                <Icon name="repeat" className="h-3 w-3" />
+                                {REPEAT_LABELS[todo.repeat]}
+                            </Badge>
                         )}
                         {tags.map((tag) => (
-                            <span key={tag} className="rounded-full px-2 py-0.5 bg-white/60 text-xs">
+                            <span key={tag} className="rounded-full bg-surface-2 px-2 py-0.5 text-xs text-muted">
                                 #{tag}
                             </span>
                         ))}
                     </div>
                     {todo.notes && (
-                        <p className="w-full whitespace-pre-wrap text-sm">{todo.notes}</p>
+                        <p className="w-full whitespace-pre-wrap text-sm text-muted">{todo.notes}</p>
                     )}
                     {subtasks.length > 0 && (
                         <div className="w-full text-sm">
-                            <span>{`${progress.done} of ${progress.total} done`}</span>
+                            <span className="text-muted">{`${progress.done} of ${progress.total} done`}</span>
                             <ul aria-label="Subtasks" className="mt-1 flex flex-col gap-1">
                                 {subtasks.map((s) => (
                                     <li key={s.id} className="flex items-center gap-2">
                                         <input
                                             type="checkbox"
                                             aria-label={`Mark subtask "${s.title}" done`}
-                                            className="cursor-pointer"
+                                            className="h-4 w-4 shrink-0 cursor-pointer accent-primary"
                                             checked={Boolean(s.done)}
                                             onChange={() => toggleSubtask(s.id)}
                                         />
-                                        <span className={`flex-1 min-w-0 ${s.done ? "line-through" : ""}`}>
+                                        <span className={`flex-1 min-w-0 ${s.done ? "line-through text-muted" : "text-text"}`}>
                                             {s.title}
                                         </span>
-                                        <button
-                                            type="button"
-                                            aria-label={`Delete subtask "${s.title}"`}
-                                            className="inline-flex w-6 h-6 rounded text-xs border border-black/10 justify-center items-center bg-gray-50 hover:bg-gray-100 shrink-0"
+                                        <IconButton
+                                            label={`Delete subtask "${s.title}"`}
+                                            icon="close"
+                                            tone="danger"
                                             onClick={() => deleteSubtask(s.id)}
-                                        >
-                                            ✕
-                                        </button>
+                                        />
                                     </li>
                                 ))}
                             </ul>
@@ -156,13 +155,13 @@ function TodoItem({ todo, selected = false, onSelect }) {
                             type="text"
                             aria-label="New subtask"
                             placeholder="Add subtask"
-                            className="flex-1 min-w-0 border border-black/10 rounded-lg px-2 py-1 outline-none bg-white/40"
+                            className={fieldClass}
                             value={newSubtask}
                             onChange={(e) => setNewSubtask(e.target.value)}
                         />
-                        <button type="submit" className="rounded-lg px-2 py-1 bg-gray-50 border border-black/10 hover:bg-gray-100 shrink-0">
+                        <Button type="submit" variant="secondary" size="sm">
                             Add subtask
-                        </button>
+                        </Button>
                     </form>
                 </>
             )}

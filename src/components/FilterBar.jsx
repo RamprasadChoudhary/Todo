@@ -1,9 +1,6 @@
 import { useId } from "react";
-
-// Same styling as TodoForm.jsx.
-const inputClass =
-    "w-full border border-black/10 rounded-lg px-3 outline-none duration-150 bg-white/20 py-1.5 text-inherit";
-const labelClass = "block text-sm mb-1 text-left";
+import Button from "./ui/Button";
+import { fieldClass as inputClass, labelClass } from "./ui/styles";
 
 const STATUS_LABELS = [
     ["all", "All"],
@@ -43,8 +40,8 @@ function FilterBar({ search, onSearch, view, onChange, tags, onClear, canClear }
     const set = (field) => (e) => onChange({ ...view, [field]: e.target.value })
 
     return (
-        <div className="flex flex-wrap items-end gap-3 mb-4">
-            <div className="flex-[2] min-w-[12rem]">
+        <div className="flex flex-wrap items-end gap-3">
+            <div className="w-full sm:flex-[2] sm:min-w-[12rem]">
                 <label htmlFor={ids.search} className={labelClass}>Search</label>
                 <input
                     id={ids.search}
@@ -59,7 +56,7 @@ function FilterBar({ search, onSearch, view, onChange, tags, onClear, canClear }
                 <label htmlFor={ids.status} className={labelClass}>Status</label>
                 <select id={ids.status} className={inputClass} value={view.status} onChange={set("status")}>
                     {STATUS_LABELS.map(([value, label]) => (
-                        <option key={value} value={value} className="text-black">{label}</option>
+                        <option key={value} value={value} className="bg-surface text-text">{label}</option>
                     ))}
                 </select>
             </div>
@@ -67,16 +64,16 @@ function FilterBar({ search, onSearch, view, onChange, tags, onClear, canClear }
                 <label htmlFor={ids.priority} className={labelClass}>Priority filter</label>
                 <select id={ids.priority} className={inputClass} value={view.priority} onChange={set("priority")}>
                     {PRIORITY_LABELS.map(([value, label]) => (
-                        <option key={value} value={value} className="text-black">{label}</option>
+                        <option key={value} value={value} className="bg-surface text-text">{label}</option>
                     ))}
                 </select>
             </div>
             <div className="flex-1 min-w-[7rem]">
                 <label htmlFor={ids.tag} className={labelClass}>Tag</label>
                 <select id={ids.tag} className={inputClass} value={view.tag} onChange={set("tag")}>
-                    <option value="all" className="text-black">All</option>
+                    <option value="all" className="bg-surface text-text">All</option>
                     {tagOptions.map((tag) => (
-                        <option key={tag} value={tag} className="text-black">{tag}</option>
+                        <option key={tag} value={tag} className="bg-surface text-text">{tag}</option>
                     ))}
                 </select>
             </div>
@@ -84,18 +81,13 @@ function FilterBar({ search, onSearch, view, onChange, tags, onClear, canClear }
                 <label htmlFor={ids.sort} className={labelClass}>Sort by</label>
                 <select id={ids.sort} className={inputClass} value={view.sort} onChange={set("sort")}>
                     {SORT_LABELS.map(([value, label]) => (
-                        <option key={value} value={value} className="text-black">{label}</option>
+                        <option key={value} value={value} className="bg-surface text-text">{label}</option>
                     ))}
                 </select>
             </div>
-            <button
-                type="button"
-                onClick={onClear}
-                disabled={!canClear}
-                className="rounded-lg px-3 py-1.5 bg-gray-500 text-white shrink-0 disabled:opacity-50"
-            >
+            <Button variant="secondary" onClick={onClear} disabled={!canClear} className="w-full sm:w-auto">
                 Clear filters
-            </button>
+            </Button>
         </div>
     );
 }

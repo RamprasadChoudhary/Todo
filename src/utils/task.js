@@ -1,15 +1,14 @@
+import { nextDueDate, parseDate, todayString } from './dates'
+
 export const PRIORITIES = ['low', 'medium', 'high']
 export const DEFAULT_PRIORITY = 'medium'
+export const REPEATS = ['daily', 'weekly', 'monthly']
 
 const TODOS_KEY = 'todos'
 
 // Local date as 'YYYY-MM-DD'. toISOString is not used because it returns UTC.
-export function todayString(date = new Date()) {
-  const y = String(date.getFullYear()).padStart(4, '0')
-  const m = String(date.getMonth() + 1).padStart(2, '0')
-  const d = String(date.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
-}
+// Defined in dates.js and re-exported here for existing callers.
+export { todayString }
 
 export function isValidDateString(v) {
   return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
@@ -18,8 +17,29 @@ export function isValidDateString(v) {
 export function normalizeTask(raw) {
   // eslint-disable-next-line no-unused-vars
   const { completed, ...rest } = raw
+  // Optional repeat fields are only kept when valid, so old tasks load unchanged.
+  delete rest.repeat
+  delete rest.anchorDay
+  delete rest.completedAt
+  delete rest.repeatSpawned
+  const done = Boolean(raw.Completed ?? raw.completed)
+  const extra = {}
+  if (REPEATS.includes(raw.repeat)) extra.repeat = raw.repeat
+  if (
+    Number.isInteger(raw.anchorDay) &&
+    raw.anchorDay >= 1 &&
+    raw.anchorDay <= 31 &&
+    raw.repeat === 'monthly'
+  ) {
+    extra.anchorDay = raw.anchorDay
+  }
+  if (typeof raw.completedAt === 'number' && Number.isFinite(raw.completedAt) && done) {
+    extra.completedAt = raw.completedAt
+  }
+  if (raw.repeatSpawned === true) extra.repeatSpawned = true
   return {
     ...rest,
+    ...extra,
     todo: typeof raw.todo === 'string' ? raw.todo : String(raw.todo ?? ''),
     notes: typeof raw.notes === 'string' ? raw.notes : '',
     dueDate: isValidDateString(raw.dueDate) ? raw.dueDate : null,
@@ -35,8 +55,36 @@ export function normalizeTask(raw) {
         ]
       : [],
     subtasks: normalizeSubtasks(raw.subtasks),
-    Completed: Boolean(raw.Completed ?? raw.completed),
+    Completed: done,
   }
+}
+
+// Repeat fields for a form submit. Undefined keys are dropped by JSON.stringify.
+export function repeatFields(repeat, dueDate) {
+  if (!REPEATS.includes(repeat)) return { repeat: undefined, anchorDay: undefined }
+  return {
+    repeat,
+    anchorDay: repeat === 'monthly' ? parseDate(dueDate ?? todayString()).d : undefined,
+  }
+}
+
+// The next open copy of a repeating task.
+export function makeNextOccurrence(task, today = todayString()) {
+  const next = {
+    id: newId(),
+    todo: task.todo,
+    notes: typeof task.notes === 'string' ? task.notes : '',
+    dueDate: nextDueDate(task, today),
+    priority: task.priority,
+    tags: Array.isArray(task.tags) ? [...task.tags] : [],
+    subtasks: Array.isArray(task.subtasks)
+      ? task.subtasks.map((s) => ({ ...s, done: false }))
+      : [],
+    repeat: task.repeat,
+    Completed: false,
+  }
+  if (task.anchorDay !== undefined) next.anchorDay = task.anchorDay
+  return next
 }
 
 function normalizeSubtasks(value) {

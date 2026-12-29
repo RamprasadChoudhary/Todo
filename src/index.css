@@ -1,3 +1,68 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/*
+  Colour tokens as space-separated RGB so Tailwind can add alpha.
+  Text colours keep at least 4.5:1 contrast on canvas, surface and surface-2.
+*/
+@layer base {
+  :root {
+    --c-canvas: 246 247 251;
+    --c-surface: 255 255 255;
+    --c-surface-2: 238 241 247;
+    --c-border: 214 219 230;
+    --c-text: 17 24 39;
+    --c-muted: 75 85 99;
+    --c-primary: 67 56 202;
+    --c-primary-contrast: 255 255 255;
+    --c-success: 21 128 61;
+    --c-warning: 161 98 7;
+    --c-danger: 185 28 28;
+    --c-focus: 79 70 229;
+    color-scheme: light;
+  }
+
+  .dark {
+    --c-canvas: 11 15 25;
+    --c-surface: 21 27 41;
+    --c-surface-2: 31 39 58;
+    --c-border: 51 61 85;
+    --c-text: 241 245 249;
+    --c-muted: 163 174 194;
+    --c-primary: 165 160 255;
+    --c-primary-contrast: 17 17 40;
+    --c-success: 74 222 128;
+    --c-warning: 251 191 36;
+    --c-danger: 252 129 129;
+    --c-focus: 165 160 255;
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-canvas text-text antialiased;
+    font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+      'Noto Sans', sans-serif;
+  }
+
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  summary:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 3px solid rgb(var(--c-focus));
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition: none !important;
+      animation: none !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

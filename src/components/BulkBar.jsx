@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import Button from "./ui/Button";
 
 function BulkBar({ shownCount, selectedCount, onToggleAll, onComplete, onDelete }) {
     const boxRef = useRef(null)
@@ -12,33 +13,26 @@ function BulkBar({ shownCount, selectedCount, onToggleAll, onComplete, onDelete 
     const none = selectedCount === 0
 
     return (
-        <div className="flex flex-wrap items-center gap-3 mb-4 text-sm">
-            <label className="inline-flex items-center gap-2 cursor-pointer">
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-surface px-4 py-2 text-sm">
+            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 font-medium text-text">
                 <input
                     ref={boxRef}
                     type="checkbox"
+                    className="h-4 w-4 cursor-pointer accent-primary"
                     checked={allSelected}
                     onChange={onToggleAll}
                 />
                 Select all shown
             </label>
-            <span>{`${selectedCount} selected`}</span>
-            <button
-                type="button"
-                onClick={onComplete}
-                disabled={none}
-                className="rounded-lg px-3 py-1 bg-green-600 text-white disabled:opacity-50"
-            >
-                Complete selected
-            </button>
-            <button
-                type="button"
-                onClick={onDelete}
-                disabled={none}
-                className="rounded-lg px-3 py-1 bg-red-600 text-white disabled:opacity-50"
-            >
-                Delete selected
-            </button>
+            <span className="text-muted">{`${selectedCount} selected`}</span>
+            <div className="ml-auto flex flex-wrap gap-2">
+                <Button size="sm" onClick={onComplete} disabled={none}>
+                    Complete selected
+                </Button>
+                <Button size="sm" variant="danger" onClick={onDelete} disabled={none}>
+                    Delete selected
+                </Button>
+            </div>
         </div>
     );
 }

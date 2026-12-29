@@ -5,9 +5,11 @@ import { TodoProvider } from '../context'
 import TodoItem from '../components/TodoItem'
 import { todayString } from '../utils/task'
 
-// Button labels copied exactly from TodoItem.jsx.
-const EDIT = '\u270F\uFE0F' // ✏️
-const DELETE = '\u274C' // ❌
+// Button labels from TodoItem.jsx: `Edit "X"`, `Delete "X"` and `Mark "X" complete`.
+// Each test renders one task, so any title matches.
+const EDIT = /^Edit ".*"$/
+const DELETE = /^Delete ".*"$/
+const COMPLETE = /^Mark ".*" complete$/
 
 function renderItem(todo) {
   const actions = {
@@ -40,8 +42,10 @@ describe('TodoItem', () => {
     const text = screen.getByDisplayValue('Buy milk')
     expect(text).toHaveAttribute('readonly')
     expect(text.closest('article')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: EDIT })).toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: 'Mark complete' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit "Buy milk"' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete "Buy milk"' })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Mark "Buy milk" complete' })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: COMPLETE })).toBeInTheDocument()
   })
 
   test('clicking edit shows the edit form with Save and Cancel instead of the display', async () => {
@@ -204,10 +208,11 @@ describe('TodoItem', () => {
   test('a task due 2000-01-01 shows Overdue and a red border', () => {
     renderItem({ ...baseTodo, dueDate: '2000-01-01' })
 
-    expect(screen.getByText('Overdue')).toHaveClass('bg-red-600')
+    // The overdue look uses the danger colour token (works in both themes).
+    expect(screen.getByText('Overdue')).toHaveClass('bg-danger')
     const card = screen.getByRole('article')
-    expect(card).toHaveClass('border-2', 'border-red-600')
-    expect(card).not.toHaveClass('border-black/10')
+    expect(card).toHaveClass('border-2', 'border-danger')
+    expect(card).not.toHaveClass('border-border')
   })
 
   test.each([
@@ -220,8 +225,8 @@ describe('TodoItem', () => {
 
     expect(screen.queryByText('Overdue')).not.toBeInTheDocument()
     const card = screen.getByRole('article')
-    expect(card).not.toHaveClass('border-red-600')
-    expect(card).toHaveClass('border-black/10')
+    expect(card).not.toHaveClass('border-danger')
+    expect(card).toHaveClass('border-border')
   })
 })
 
