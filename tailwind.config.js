@@ -26,6 +26,23 @@ export default {
       ringColor: {
         DEFAULT: token('focus'),
       },
+      keyframes: {
+        'fade-in': { from: { opacity: '0' }, to: { opacity: '1' } },
+        'slide-up': {
+          from: { opacity: '0', transform: 'translateY(6px)' },
+          to: { opacity: '1', transform: 'translateY(0)' },
+        },
+        // Keeps the -50% that centres UndoToast; the animated transform overrides its class.
+        'toast-in': {
+          from: { opacity: '0', transform: 'translate(-50%, 12px)' },
+          to: { opacity: '1', transform: 'translate(-50%, 0)' },
+        },
+      },
+      animation: {
+        'fade-in': 'fade-in 150ms ease-out',
+        'slide-up': 'slide-up 200ms ease-out',
+        'toast-in': 'toast-in 250ms ease-out',
+      },
     },
   },
   plugins: [],

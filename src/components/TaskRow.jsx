@@ -15,7 +15,7 @@ function TaskRow({ todo, overdue = false }) {
     const priority = PRIORITY_LABELS[todo.priority] ? todo.priority : "medium"
 
     return (
-        <li className="flex items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5 min-h-14">
+        <li className="flex items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5 min-h-14 animate-slide-up">
             <input
                 type="checkbox"
                 aria-label={`Mark "${todo.todo}" complete`}

@@ -100,7 +100,8 @@ function AppShell({ route, navigate, theme, onToggleTheme, children }) {
                     tabIndex={-1}
                     className="min-w-0 flex-1 pt-6 pb-28 md:pb-12 focus:outline-none"
                 >
-                    {children}
+                    {/* The key remounts the wrapper so the fade replays on each page change. */}
+                    <div key={route} className="animate-fade-in">{children}</div>
                 </main>
             </div>
         </div>

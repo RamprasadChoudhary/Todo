@@ -79,6 +79,20 @@ describe('Navigation', () => {
     expect(window.location.hash).toBe(hash)
   })
 
+  test('opening another page mounts a fresh fade-in wrapper and still focuses the h1', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    const before = screen.getByRole('main').firstElementChild
+
+    await user.click(link('Tasks'))
+
+    const after = screen.getByRole('main').firstElementChild
+    expect(after).toHaveClass('animate-fade-in')
+    // A new element means the animation replays.
+    expect(after).not.toBe(before)
+    expect(screen.getByRole('heading', { level: 1, name: 'Tasks' })).toHaveFocus()
+  })
+
   test('the skip link moves focus to main without changing the page', async () => {
     window.location.hash = '#/tasks'
     const user = userEvent.setup()

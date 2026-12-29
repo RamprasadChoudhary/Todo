@@ -48,6 +48,11 @@ describe('TodoItem', () => {
     expect(screen.getByRole('checkbox', { name: COMPLETE })).toBeInTheDocument()
   })
 
+  test('the card has the slide-in animation', () => {
+    renderItem(baseTodo)
+    expect(screen.getByRole('article')).toHaveClass('animate-slide-up')
+  })
+
   test('clicking edit shows the edit form with Save and Cancel instead of the display', async () => {
     const user = userEvent.setup()
     renderItem(baseTodo)

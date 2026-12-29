@@ -413,6 +413,7 @@ describe('Undo delete', () => {
     expect(cardTitles()).toEqual(['Alpha', 'Gamma'])
     const toast = screen.getByRole('status')
     expect(toast).toHaveTextContent('Deleted "Beta"')
+    expect(toast).toHaveClass('animate-toast-in')
     expect(JSON.parse(localStorage.getItem('todoHistory'))).toHaveLength(1)
 
     await user.click(within(toast).getByRole('button', { name: 'Undo' }))
