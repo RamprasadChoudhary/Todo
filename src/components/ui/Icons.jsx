@@ -22,6 +22,7 @@ const PATHS = {
         </>
     ),
     list: <path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />,
+    note: <path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h5" />,
     chart: <path d="M4 20V10M10 20V4M16 20v-7M2 20h20" />,
     clock: (
         <>

@@ -45,13 +45,14 @@ describe('Navigation', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Today' })).toBeInTheDocument()
   })
 
-  test('nav has the five links with hash hrefs, and the skip link points to #main', () => {
+  test('nav has the six links with hash hrefs, and the skip link points to #main', () => {
     render(<App />)
     const nav = screen.getByRole('navigation', { name: 'Main' })
     expect(nav).toBeInTheDocument()
     const expected = [
       ['Today', '#/today'],
       ['Tasks', '#/tasks'],
+      ['Notes', '#/notes'],
       ['Progress', '#/progress'],
       ['History', '#/history'],
       ['Settings', '#/settings'],
@@ -65,6 +66,7 @@ describe('Navigation', () => {
 
   test.each([
     ['Tasks', '#/tasks'],
+    ['Notes', '#/notes'],
     ['Progress', '#/progress'],
     ['History', '#/history'],
     ['Settings', '#/settings'],
