@@ -40,7 +40,7 @@ function TasksPage({
             ) : (
                 <>
                     <p aria-live="polite" className="mb-4 text-sm font-medium text-muted">
-                        {openCount} {openCount === 1 ? 'task' : 'tasks'} left
+                        {openCount} left
                     </p>
                     <Card className="mb-4">
                         <FilterBar
