@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { TodoProvider } from '../context'
 import TodoItem from '../components/TodoItem'
@@ -394,6 +394,133 @@ describe('Subtasks', () => {
     await user.click(screen.getByRole('button', { name: EDIT }))
     expect(screen.queryByText('0 of 1 done')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('New subtask')).not.toBeInTheDocument()
+  })
+})
+
+// userEvent.setup() is not used here: it replaces navigator.clipboard with its own stub.
+describe('Copy as text', () => {
+  const task = {
+    id: 1,
+    todo: 'Buy milk',
+    notes: 'A note',
+    dueDate: '2999-12-31',
+    priority: 'medium',
+    tags: ['home'],
+    subtasks: [
+      { id: 'a', title: 'Get bag', done: false },
+      { id: 'b', title: 'Write list', done: true },
+      { id: 'c', title: 'Find card', done: false },
+    ],
+    Completed: false,
+  }
+  const TEXT = `Buy milk\nDue ${new Date(2999, 11, 31).toLocaleDateString()}\nOpen subtasks:\n- Get bag\n- Find card`
+  const FAILED = 'Could not copy. Please try again.'
+  let savedClipboard
+  let writeText
+
+  beforeEach(() => {
+    savedClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+    writeText = jest.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+  })
+
+  afterEach(() => {
+    if (savedClipboard) Object.defineProperty(navigator, 'clipboard', savedClipboard)
+    else delete navigator.clipboard
+    jest.useRealTimers()
+  })
+
+  const copyButton = () => screen.getByRole('button', { name: 'Copy as text: "Buy milk"' })
+  const clickCopy = () =>
+    act(async () => {
+      fireEvent.click(copyButton())
+    })
+  const advance = (ms) =>
+    act(async () => {
+      jest.advanceTimersByTime(ms)
+    })
+
+  test('copies the exact text once, shows Copied and does not update the task', async () => {
+    const { updateTodo } = renderItem(task)
+    expect(copyButton()).toHaveTextContent('Copy as text')
+    expect(screen.queryByText('Copied')).not.toBeInTheDocument()
+
+    await clickCopy()
+
+    expect(writeText).toHaveBeenCalledTimes(1)
+    expect(writeText).toHaveBeenCalledWith(TEXT)
+    expect(screen.getByText('Copied')).toHaveAttribute('aria-live', 'polite')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(updateTodo).not.toHaveBeenCalled()
+  })
+
+  test('Copied is visible at 1,999 ms and gone at 2,000 ms', async () => {
+    jest.useFakeTimers()
+    renderItem(task)
+    await clickCopy()
+    await advance(1999)
+    expect(screen.getByText('Copied')).toBeInTheDocument()
+    await advance(1)
+    expect(screen.queryByText('Copied')).not.toBeInTheDocument()
+  })
+
+  test('copying again at 1,500 ms restarts the two seconds', async () => {
+    jest.useFakeTimers()
+    renderItem(task)
+    await clickCopy()
+    await advance(1500)
+    await clickCopy()
+    await advance(1999)
+    expect(screen.getByText('Copied')).toBeInTheDocument()
+    await advance(1)
+    expect(screen.queryByText('Copied')).not.toBeInTheDocument()
+  })
+
+  test('a rejected clipboard write shows the failure message', async () => {
+    writeText.mockRejectedValue(new Error('denied'))
+    renderItem(task)
+    await clickCopy()
+    expect(screen.getByRole('alert')).toHaveTextContent(FAILED)
+    expect(screen.queryByText('Copied')).not.toBeInTheDocument()
+  })
+
+  test('without a clipboard the failure message shows and the card keeps working', async () => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })
+    const { toggleComplete } = renderItem(task)
+    await clickCopy()
+    expect(screen.getByRole('alert')).toHaveTextContent(FAILED)
+    expect(screen.queryByText('Copied')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('checkbox', { name: COMPLETE }))
+    expect(toggleComplete).toHaveBeenCalledWith(1)
+  })
+
+  test('a successful copy after a failure removes the message', async () => {
+    writeText.mockRejectedValueOnce(new Error('denied'))
+    renderItem(task)
+    await clickCopy()
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    await clickCopy()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByText('Copied')).toBeInTheDocument()
+  })
+
+  test('opening the edit form clears the failure message', async () => {
+    writeText.mockRejectedValue(new Error('denied'))
+    renderItem(task)
+    await clickCopy()
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: EDIT }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(copyButton()).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  test('a completed task can be copied', async () => {
+    renderItem({ ...task, Completed: true })
+    expect(copyButton()).toBeEnabled()
+    await clickCopy()
+    expect(writeText).toHaveBeenCalledWith(TEXT)
+    expect(screen.getByText('Copied')).toBeInTheDocument()
   })
 })
 
