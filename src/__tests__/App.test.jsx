@@ -227,21 +227,21 @@ describe('App', () => {
     render(<App />)
 
     const checkbox = itemFor('Alpha').getByRole('checkbox', { name: COMPLETE })
-    expect(screen.getByText('2 tasks left')).toBeInTheDocument()
+    expect(screen.getByText('2 left')).toBeInTheDocument()
 
     await user.click(checkbox)
     expect(saved()).toEqual([
       { id: 1, todo: 'Alpha', ...DEFAULTS, Completed: true, completedAt: expect.any(Number) },
       { id: 2, todo: 'Beta', ...DEFAULTS, Completed: false },
     ])
-    expect(screen.getByText('1 task left')).toBeInTheDocument()
+    expect(screen.getByText('1 left')).toBeInTheDocument()
 
     await user.click(checkbox)
     expect(saved()).toEqual([
       { id: 1, todo: 'Alpha', ...DEFAULTS, Completed: false },
       { id: 2, todo: 'Beta', ...DEFAULTS, Completed: false },
     ])
-    expect(screen.getByText('2 tasks left')).toBeInTheDocument()
+    expect(screen.getByText('2 left')).toBeInTheDocument()
   })
 
   test('an added todo is still shown after unmounting and rendering again', async () => {
@@ -293,27 +293,27 @@ describe('App', () => {
 })
 
 describe('Tasks left counter', () => {
-  test('counts only open tasks and uses the singular for one', () => {
+  test('counts only open tasks', () => {
     seed([
       { id: 1, todo: 'A', Completed: false },
       { id: 2, todo: 'B', Completed: true },
       { id: 3, todo: 'C', Completed: false },
     ])
     render(<App />)
-    const counter = screen.getByText('2 tasks left')
+    const counter = screen.getByText('2 left')
     expect(counter).toHaveAttribute('aria-live', 'polite')
   })
 
-  test('shows "1 task left"', () => {
+  test('shows "1 left" for one open task', () => {
     seed([{ id: 1, todo: 'A', Completed: false }])
     render(<App />)
-    expect(screen.getByText('1 task left')).toBeInTheDocument()
+    expect(screen.getByText('1 left')).toBeInTheDocument()
   })
 
-  test('shows "0 tasks left" when every task is done', () => {
+  test('shows "0 left" when every task is done', () => {
     seed([{ id: 1, todo: 'A', Completed: true }])
     render(<App />)
-    expect(screen.getByText('0 tasks left')).toBeInTheDocument()
+    expect(screen.getByText('0 left')).toBeInTheDocument()
   })
 
   test('is hidden after the last task is deleted', async () => {
@@ -324,6 +324,19 @@ describe('Tasks left counter', () => {
     await user.click(itemFor('A').getByRole('button', { name: DELETE }))
     expect(screen.queryByText(/left$/)).not.toBeInTheDocument()
     expect(screen.getByText('No todos yet')).toBeInTheDocument()
+  })
+
+  test('sits above the task list and goes up when a task is added', async () => {
+    seed([{ id: 1, todo: 'A', Completed: false }])
+    const user = userEvent.setup()
+    render(<App />)
+
+    const counter = screen.getByText('1 left')
+    const firstCard = screen.getAllByRole('article')[0]
+    expect(counter.compareDocumentPosition(firstCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    await user.type(addInput(), 'B{Enter}')
+    expect(screen.getByText('2 left')).toBeInTheDocument()
   })
 })
 
@@ -678,7 +691,7 @@ describe('Search and filters', () => {
     await user.selectOptions(tagSelect(), 'work')
     expect(cardTitles()).toEqual(['Alpha', 'Epsilon'])
     // The counter still counts every open task.
-    expect(screen.getByText('4 tasks left')).toBeInTheDocument()
+    expect(screen.getByText('4 left')).toBeInTheDocument()
   })
 
   test('the tag list shows every tag A to Z', () => {
