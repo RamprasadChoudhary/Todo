@@ -1,4 +1,4 @@
-import { nextDueDate, parseDate, todayString } from './dates'
+import { formatDisplayDate, nextDueDate,parseDate, todayString } from './dates'
 
 export const PRIORITIES = ['low', 'medium', 'high']
 export const DEFAULT_PRIORITY = 'medium'
@@ -103,6 +103,16 @@ function normalizeSubtasks(value) {
 export function subtaskProgress(task) {
   const subtasks = Array.isArray(task?.subtasks) ? task.subtasks : []
   return { done: subtasks.filter((s) => s && s.done).length, total: subtasks.length }
+}
+
+// Plain text for the clipboard: title, due date as the card shows it, and open subtasks.
+export function taskToText(task) {
+  const subtasks = Array.isArray(task?.subtasks) ? task.subtasks : []
+  const open = subtasks.filter((s) => s && !s.done)
+  const lines = [task.todo]
+  if (task.dueDate) lines.push(`Due ${formatDisplayDate(task.dueDate)}`)
+  if (open.length > 0) lines.push('Open subtasks:', ...open.map((s) => `- ${s.title}`))
+  return lines.join('\n')
 }
 
 export function newId() {

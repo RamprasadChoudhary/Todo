@@ -13,6 +13,7 @@ import {
   isOverdue,
   subtaskProgress,
   newId,
+  taskToText,
 } from '../utils/task'
 
 beforeEach(() => {
@@ -190,6 +191,46 @@ describe('subtasks', () => {
     const b = newId()
     expect(typeof a).toBe('string')
     expect(a).not.toBe(b)
+  })
+})
+
+describe('taskToText', () => {
+  const due = new Date(2999, 11, 31).toLocaleDateString()
+
+  test('title, due date and open subtasks in order, without completed subtasks or other fields', () => {
+    expect(
+      taskToText({
+        id: 1,
+        todo: 'Buy milk',
+        notes: 'Secret note',
+        dueDate: '2999-12-31',
+        priority: 'high',
+        tags: ['home'],
+        repeat: 'daily',
+        subtasks: [
+          { id: 'a', title: 'Get bag', done: false },
+          { id: 'b', title: 'Write list', done: true },
+          { id: 'c', title: 'Find card', done: false },
+        ],
+        Completed: false,
+      })
+    ).toBe(`Buy milk\nDue ${due}\nOpen subtasks:\n- Get bag\n- Find card`)
+  })
+
+  test('no due date and no subtasks field gives only the title', () => {
+    expect(taskToText({ id: 1, todo: 'Buy milk' })).toBe('Buy milk')
+  })
+
+  test('all subtasks done gives no subtask section', () => {
+    expect(
+      taskToText({ todo: 'Buy milk', dueDate: '2999-12-31', subtasks: [{ id: 'a', title: 'A', done: true }] })
+    ).toBe(`Buy milk\nDue ${due}`)
+  })
+
+  test('open subtasks without a due date', () => {
+    expect(
+      taskToText({ todo: 'Buy milk', dueDate: null, subtasks: [{ id: 'a', title: 'A', done: false }] })
+    ).toBe('Buy milk\nOpen subtasks:\n- A')
   })
 })
 

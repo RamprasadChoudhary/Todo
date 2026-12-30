@@ -1,6 +1,6 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTodo } from "../context";
-import { isOverdue, newId, subtaskProgress } from "../utils/task";
+import { isOverdue, newId, subtaskProgress, taskToText } from "../utils/task";
 import { fieldErrors, subtaskSchema } from "../utils/taskSchema";
 import { formatDisplayDate } from "../utils/dates";
 import TodoForm from "./TodoForm";
@@ -14,11 +14,15 @@ import { checkboxClass, fieldClass } from "./ui/styles";
 // Same labels as TaskRow.jsx.
 const PRIORITY_LABELS = { low: "Low", medium: "Medium", high: "High" };
 const REPEAT_LABELS = { daily: "Repeats daily", weekly: "Repeats weekly", monthly: "Repeats monthly" };
+// How long "Copied" stays visible.
+const COPIED_MS = 2000;
 
 function TodoItem({ todo, selected = false, onSelect }) {
     const [isTodoEditable,setIsTodoEditable]=useState(false)
     const [newSubtask, setNewSubtask] = useState("")
     const [subtaskError, setSubtaskError] = useState("")
+    // null, { ok: true } or { ok: false }. A new object per copy restarts the timer.
+    const [copyResult, setCopyResult] = useState(null)
     const subtaskErrorId = `${useId()}-subtask-error`
     const {updateTodo,deleteTodo,toggleComplete}  = useTodo()
     const isDone = Boolean(todo.Completed ?? todo.completed)
@@ -27,6 +31,23 @@ function TodoItem({ todo, selected = false, onSelect }) {
     const tags = Array.isArray(todo.tags) ? todo.tags : []
     const subtasks = Array.isArray(todo.subtasks) ? todo.subtasks : []
     const progress = subtaskProgress({ subtasks })
+
+    useEffect(() => {
+        if (!copyResult?.ok) return
+        const timer = setTimeout(() => setCopyResult(null), COPIED_MS)
+        return () => clearTimeout(timer)
+    }, [copyResult])
+
+    const copyAsText = async () => {
+        setCopyResult(null)
+        try {
+            // navigator.clipboard is undefined over plain HTTP, so it is read inside the try.
+            await navigator.clipboard.writeText(taskToText(todo))
+            setCopyResult({ ok: true })
+        } catch {
+            setCopyResult({ ok: false })
+        }
+    }
 
     const toggleCompleted = () =>{
         toggleComplete(todo.id)
@@ -98,6 +119,7 @@ function TodoItem({ todo, selected = false, onSelect }) {
                             onClick={() => {
                                 if (isDone) return;
                                 setSubtaskError("");
+                                setCopyResult(null);
                                 setIsTodoEditable(true);
                             }}
                             disabled={isDone}
@@ -182,6 +204,20 @@ function TodoItem({ todo, selected = false, onSelect }) {
                             <FieldError id={subtaskErrorId} message={subtaskError} />
                         </div>
                     )}
+                    <div className="w-full flex flex-wrap items-center gap-2 text-sm">
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            aria-label={`Copy as text: "${todo.todo}"`}
+                            onClick={copyAsText}
+                        >
+                            Copy as text
+                        </Button>
+                        <span aria-live="polite" className="font-medium text-success">
+                            {copyResult?.ok ? "Copied" : ""}
+                        </span>
+                        <FieldError message={copyResult && !copyResult.ok ? "Could not copy. Please try again." : ""} />
+                    </div>
                 </>
             )}
         </article>
