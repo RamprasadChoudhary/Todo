@@ -284,7 +284,7 @@ function App() {
         {page}
       </AppShell>
       {lastDeleted && (
-        <UndoToast title={lastDeleted.todo.todo} onUndo={undoDelete}/>
+        <UndoToast onUndo={undoDelete}/>
       )}
     </TodoProvider>
   )

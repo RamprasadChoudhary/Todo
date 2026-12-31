@@ -412,7 +412,7 @@ describe('Undo delete', () => {
     await user.click(itemFor('Beta').getByRole('button', { name: DELETE }))
     expect(cardTitles()).toEqual(['Alpha', 'Gamma'])
     const toast = screen.getByRole('status')
-    expect(toast).toHaveTextContent('Deleted "Beta"')
+    expect(toast).toHaveTextContent('Todo deleted')
     expect(toast).toHaveClass('animate-toast-in')
     expect(JSON.parse(localStorage.getItem('todoHistory'))).toHaveLength(1)
 
@@ -434,7 +434,7 @@ describe('Undo delete', () => {
 
     await user.click(itemFor('Alpha').getByRole('button', { name: DELETE }))
     await user.click(screen.getByRole('link', { name: 'History' }))
-    expect(screen.getByRole('status')).toHaveTextContent('Deleted "Alpha"')
+    expect(screen.getByRole('status')).toHaveTextContent('Todo deleted')
 
     await user.click(screen.getByRole('button', { name: 'Undo' }))
     await user.click(screen.getByRole('link', { name: 'Tasks' }))
@@ -447,10 +447,11 @@ describe('Undo delete', () => {
 
     await user.click(itemFor('Beta').getByRole('button', { name: DELETE }))
     act(() => jest.advanceTimersByTime(4999))
-    expect(screen.getByRole('status')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Todo deleted')
 
     act(() => jest.advanceTimersByTime(1))
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.queryByText('Todo deleted')).not.toBeInTheDocument()
     expect(cardTitles()).toEqual(['Alpha', 'Gamma'])
     expect(saved().map((t) => t.id)).toEqual([1, 3])
 
@@ -472,11 +473,11 @@ describe('Undo delete', () => {
 
     const toasts = screen.getAllByRole('status')
     expect(toasts).toHaveLength(1)
-    expect(toasts[0]).toHaveTextContent('Deleted "Gamma"')
+    expect(toasts[0]).toHaveTextContent('Todo deleted')
 
     // The first timer must not hide the second toast early.
     act(() => jest.advanceTimersByTime(3000))
-    expect(screen.getByRole('status')).toHaveTextContent('Deleted "Gamma"')
+    expect(screen.getByRole('status')).toHaveTextContent('Todo deleted')
 
     await user.click(screen.getByRole('button', { name: 'Undo' }))
     expect(cardTitles()).toEqual(['Beta', 'Gamma'])
@@ -974,7 +975,7 @@ describe('Bulk actions', () => {
 
     expect(confirm).not.toHaveBeenCalled()
     expect(cardTitles()).toEqual(['Alpha', 'Beta', 'Delta'])
-    expect(screen.getByRole('status')).toHaveTextContent('Deleted "Gamma"')
+    expect(screen.getByRole('status')).toHaveTextContent('Todo deleted')
 
     await user.click(screen.getByRole('button', { name: 'Undo' }))
     expect(cardTitles()).toEqual(['Alpha', 'Beta', 'Gamma', 'Delta'])
@@ -1031,7 +1032,7 @@ describe('Bulk actions', () => {
       render(<App />)
 
       await user.click(itemFor('Alpha').getByRole('button', { name: DELETE }))
-      expect(screen.getByRole('status')).toHaveTextContent('Deleted "Alpha"')
+      expect(screen.getByRole('status')).toHaveTextContent('Todo deleted')
 
       await user.click(selectBox('Beta'))
       await user.click(selectBox('Gamma'))
